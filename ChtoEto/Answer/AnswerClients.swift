@@ -282,3 +282,24 @@ enum AnswerProviderFactory {
         }
     }
 }
+
+/// Отчёт для ручного тестирования. Выключен по умолчанию; включается только командой
+/// `defaults write ru.chtoeto.app QAReportPath /путь/к/файлу` и выключается `defaults delete ru.chtoeto.app QAReportPath`.
+/// В обычной работе ничего не пишет.
+enum QAReport {
+    static var path: String? {
+        let p = UserDefaults.standard.string(forKey: "QAReportPath") ?? ""
+        return p.isEmpty ? nil : (p as NSString).expandingTildeInPath
+    }
+
+    static func write(_ line: String) {
+        guard let path else { return }
+        let stamp = ISO8601DateFormatter().string(from: Date())
+        let data = Data("\(stamp) \(line)\n".utf8)
+        if let h = FileHandle(forWritingAtPath: path) {
+            h.seekToEndOfFile(); h.write(data); try? h.close()
+        } else {
+            FileManager.default.createFile(atPath: path, contents: data)
+        }
+    }
+}

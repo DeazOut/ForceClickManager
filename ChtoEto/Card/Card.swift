@@ -20,7 +20,7 @@ final class CardModel: ObservableObject {
 
     @Published var title = ""
     @Published var subtitle = ""
-    @Published var state: State = .loading
+    @Published var state: State = .loading { didSet { QAReport.write("card.state: \(state)") } }
     @Published var canAct = false
     @Published var copied = false
 
@@ -209,6 +209,7 @@ final class CardController {
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let frame = CardPlacement.frame(size: CGSize(width: 360, height: max(size.height, 40)), anchor: anchor, visible: visible)
         panel.setFrame(frame, display: true)
+        QAReport.write("card.frame: \(frame) visible: \(visible) anchor: \(anchor)")
     }
 
     func close() {

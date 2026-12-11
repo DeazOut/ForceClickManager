@@ -75,6 +75,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         setupStatusItem()
+        QAReport.write("launch trusted=\(AXIsProcessTrusted()) activation=\(settings.activation.rawValue) mode=\(settings.resultMode.rawValue)")
 
         coordinator.openSettings = { WindowManager.shared.showSettings() }
 
@@ -113,7 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func checkPermissions() {
         let trusted = AXIsProcessTrusted()
-        if diag.accessibilityGranted != trusted { diag.accessibilityGranted = trusted }
+        if diag.accessibilityGranted != trusted {
+            diag.accessibilityGranted = trusted
+            QAReport.write("accessibility trusted=\(trusted)")
+        }
         if settings.activation == .forceClickBuiltIn, trusted, !forceMonitor.isRunning {
             updateForceMonitor()
         }
@@ -125,7 +129,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } else {
             forceMonitor.stop()
         }
-        if diag.forceMonitorRunning != forceMonitor.isRunning { diag.forceMonitorRunning = forceMonitor.isRunning }
+        if diag.forceMonitorRunning != forceMonitor.isRunning {
+            diag.forceMonitorRunning = forceMonitor.isRunning
+            QAReport.write("forceMonitor running=\(forceMonitor.isRunning)")
+        }
     }
 
     // MARK: - Строка меню
