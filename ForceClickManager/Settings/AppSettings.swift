@@ -46,8 +46,12 @@ final class AppSettings: ObservableObject {
     }
 
     /// Язык ответа для модели и шаблона Google: выбранный или — для «auto» — язык интерфейса.
+    /// Только для съёмки скриншотов: язык ответа на время сеанса, без сохранения.
+    static var answerLanguageOverride: String?
+
     var effectiveAnswerLanguage: String {
-        answerLanguage == AnswerLanguage.auto ? AnswerLanguage.name(forUI: Loc.code) : answerLanguage
+        if let o = Self.answerLanguageOverride { return o }
+        return answerLanguage == AnswerLanguage.auto ? AnswerLanguage.name(forUI: Loc.code) : answerLanguage
     }
 
     @Published var resultMode: ResultMode { didSet { d.set(resultMode.rawValue, forKey: K.resultMode) } }

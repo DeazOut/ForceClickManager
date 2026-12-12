@@ -102,7 +102,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QAReport.write("launch trusted=\(AXIsProcessTrusted()) activation=\(settings.activation.rawValue) mode=\(settings.resultMode.rawValue)")
 
         coordinator.openSettings = { WindowManager.shared.showSettings() }
-        Updater.shared.start()
+        if let (dir, lang) = DemoShots.requestedDirectory() {
+            // Съёмка скриншотов для README: см. App/DemoShots.swift.
+            let demo = DemoShots(coordinator: coordinator, dir: dir)
+            Task { @MainActor in await demo.run(language: lang) }
+        } else {
+            Updater.shared.start()
+        }
 
         HotkeyManager.shared.handler = { [weak self] in self?.coordinator.invoke(source: .hotkey) }
         HotkeyManager.shared.register(settings.shortcut)

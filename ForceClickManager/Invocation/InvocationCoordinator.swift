@@ -76,9 +76,15 @@ final class InvocationCoordinator {
 
     private var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
 
-    func invoke(source: InvocationSource) {
+    /// Для съёмки скриншотов (DemoShots): рамка карточки и подсветки, закрытие карточки.
+    var cardFrame: CGRect? { card.frame }
+    var highlightFrames: [CGRect] { highlighter.current }
+    func dismissCard() { card.close() }
+
+    /// point — точка вызова в координатах AppKit; по умолчанию — положение указателя.
+    func invoke(source: InvocationSource, at point: CGPoint? = nil) {
         // Координаты и приложение фиксируем сразу, до появления своего окна.
-        let mouse = NSEvent.mouseLocation
+        let mouse = point ?? NSEvent.mouseLocation
         let axPoint = CoordinateConverter.axPoint(fromCocoa: mouse, primaryScreenHeight: primaryHeight)
         let pointerAnchor = CGRect(x: mouse.x - 2, y: mouse.y - 12, width: 4, height: 24)
 

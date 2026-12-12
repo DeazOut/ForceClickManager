@@ -502,7 +502,9 @@ enum CurrencyRates {
     static let majors = ["USD", "EUR", "GBP", "CNY", "JPY", "RUB"]
     static let maxLines = 5
 
-    static var homeCurrency: String { Locale.current.currency?.identifier ?? "USD" }
+    /// Только для съёмки скриншотов.
+    static var homeOverride: String?
+    static var homeCurrency: String { homeOverride ?? Locale.current.currency?.identifier ?? "USD" }
 
     /// Сумма в валюте по правилам языка интерфейса: «14,5 $» по-русски, «$14.5» по-английски.
     static func money(_ amount: Double, _ code: String) -> String {

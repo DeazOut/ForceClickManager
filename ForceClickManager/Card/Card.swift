@@ -168,6 +168,7 @@ final class CardController {
     private var innerCancellable: AnyCancellable?
 
     var isVisible: Bool { panel?.isVisible == true }
+    var frame: CGRect? { isVisible ? panel?.frame : nil }
 
     private func ensurePanel() -> CardPanel {
         if let panel { return panel }
