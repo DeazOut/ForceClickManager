@@ -102,7 +102,7 @@ final class ForceClickMonitor {
             ready.signal()
             CFRunLoopRun()
         }
-        t.name = "ChtoEto.ForceClick"
+        t.name = "ForceClickManager.ForceClick"
         t.qualityOfService = .userInteractive
         t.start()
         thread = t

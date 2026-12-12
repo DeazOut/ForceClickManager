@@ -55,6 +55,7 @@ final class AppSettings: ObservableObject {
     ]
 
     private init() {
+        AppSettings.migrateFromOldName(UserDefaults.standard)
         resultMode = ResultMode(rawValue: d.string(forKey: K.resultMode) ?? "") ?? .card
         activation = ActivationMethod(rawValue: d.string(forKey: K.activation) ?? "") ?? .forceClickBuiltIn
         shortcut = Self.load(Shortcut.self, K.shortcut, from: d) ?? .default
@@ -72,6 +73,24 @@ final class AppSettings: ObservableObject {
         paused = d.bool(forKey: K.paused)
         cloudConsent = d.stringArray(forKey: K.cloudConsent) ?? []
         suppressLookUp = d.object(forKey: K.suppressLookUp) as? Bool ?? true
+    }
+
+    // MARK: - Перенос настроек со старого имени («Что это?», ru.chtoeto.app)
+
+    static let oldDomain = "ru.chtoeto.app"
+
+    private static func migrateFromOldName(_ d: UserDefaults) {
+        guard !d.bool(forKey: "migratedFromOldName") else { return }
+        defer { d.set(true, forKey: "migratedFromOldName") }
+        guard let old = d.persistentDomain(forName: oldDomain), !old.isEmpty else { return }
+        for (k, v) in old where k != "QAReportPath" && d.object(forKey: k) == nil {
+            d.set(v, forKey: k)
+        }
+        // Ключ API переносим только для выбранного облачного провайдера.
+        if let raw = old["provider"] as? String, let p = ProviderID(rawValue: raw), p.needsKey,
+           KeychainStore.key(for: p) == nil, let key = KeychainStore.key(for: p, service: KeychainStore.oldService) {
+            KeychainStore.setKey(key, for: p)
+        }
     }
 
     // MARK: - Провайдер
@@ -131,9 +150,11 @@ final class AppSettings: ObservableObject {
 
 /// API-ключи хранятся только в Keychain.
 enum KeychainStore {
-    static let service = "ru.chtoeto.app.api-keys"
+    static let service = "com.deazout.ForceClickManager.api-keys"
 
-    static func key(for provider: ProviderID) -> String? {
+    static let oldService = "ru.chtoeto.app.api-keys"
+
+    static func key(for provider: ProviderID, service: String = KeychainStore.service) -> String? {
         let q: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

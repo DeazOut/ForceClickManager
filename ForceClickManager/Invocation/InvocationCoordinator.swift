@@ -50,6 +50,7 @@ final class InvocationCoordinator {
     let diagnostics = DiagnosticsLog.shared
     let extractor = TextExtractor()
     let card = CardController()
+    let highlighter = WordHighlighter()
     private let sequencer = RequestSequencer()
 
     private var current: ExtractedText?
@@ -61,7 +62,10 @@ final class InvocationCoordinator {
 
     init() {
         card.model.onAction = { [weak self] action in self?.handle(action) }
-        card.onClose = { [weak self] in self?.sequencer.cancel() }
+        card.onClose = { [weak self] in
+            self?.sequencer.cancel()
+            self?.highlighter.hide()
+        }
     }
 
     private var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
@@ -76,6 +80,7 @@ final class InvocationCoordinator {
 
         // Новый вызов отменяет предыдущую задачу.
         sequencer.cancel()
+        highlighter.hide()
         pendingSelection = nil
 
         let outcome = extractor.extract(atAX: axPoint, excluded: Set(settings.excludedBundleIDs))
@@ -99,7 +104,7 @@ final class InvocationCoordinator {
             card.close()
         case .secureField:
             card.model.present(title: "Защищённое поле", subtitle: "",
-                               state: .info("«Что это?» не читает поля паролей."))
+                               state: .info("Force Click Manager не читает поля паролей."))
             card.show(anchor: pointerAnchor)
         case .nothing:
             card.model.present(title: "Текст не найден", subtitle: "",
@@ -126,13 +131,22 @@ final class InvocationCoordinator {
     private func proceed(_ t: ExtractedText, anchor: CGRect) {
         current = t
         currentAnchor = anchor
+        let wordRect = highlightRect(for: t)
         switch settings.resultMode {
         case .google:
             card.close()
+            if let wordRect { highlighter.show(wordRect, autoHideAfter: 0.8) }
             openGoogle(t.text)
         case .card:
             request(.auto)
+            if let wordRect { highlighter.show(wordRect) }
         }
+    }
+
+    /// Подсвечиваем только слово (выделение и так видно), и только если известны его границы.
+    private func highlightRect(for t: ExtractedText) -> CGRect? {
+        guard t.kind == .word, let ax = t.anchorAX else { return nil }
+        return CoordinateConverter.cocoaRect(fromAX: ax, primaryScreenHeight: primaryHeight)
     }
 
     private func request(_ task: AnswerTask) {
@@ -224,6 +238,7 @@ final class InvocationCoordinator {
         let a: CGRect
         if case .text(let t) = outcome { a = self.anchor(for: t, fallback: anchor) } else { a = anchor }
         card.show(anchor: a)
+        if case .text(let t) = outcome, let r = highlightRect(for: t) { highlighter.show(r) }
     }
 
     private func shortTitle(_ s: String) -> String {

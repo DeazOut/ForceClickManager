@@ -113,7 +113,7 @@ struct OnboardingView: View {
     @ViewBuilder private var page: some View {
         switch step {
         case 0:
-            Text("«Что это?» объясняет или переводит слово под указателем.").font(.title3.bold())
+            Text("Force Click Manager объясняет или переводит слово под указателем.").font(.title3.bold())
             ActivationPicker()
             HStack {
                 Text("Сочетание клавиш:")
@@ -130,7 +130,7 @@ struct OnboardingView: View {
             }
         case 1:
             Text("Разрешите читать текст под указателем").font(.title3.bold())
-            Text("macOS попросит включить «Что это?» в «Конфиденциальность и безопасность → Универсальный доступ». Это нужно, чтобы узнать слово под указателем через Accessibility API. Приложение читает только небольшой фрагмент в точке вызова, не делает снимков экрана и не трогает буфер обмена.")
+            Text("macOS попросит включить Force Click Manager в «Конфиденциальность и безопасность → Универсальный доступ». Это нужно, чтобы узнать слово под указателем через Accessibility API. Приложение читает только небольшой фрагмент в точке вызова, не делает снимков экрана и не трогает буфер обмена.")
                 .fixedSize(horizontal: false, vertical: true)
             StatusRow(ok: diag.accessibilityGranted, text: diag.accessibilityGranted ? "Доступ получен" : "Доступа пока нет")
             if !diag.accessibilityGranted {
@@ -145,7 +145,7 @@ struct OnboardingView: View {
                     Button("Открыть «Мониторинг ввода»") { Permissions.openInputMonitoring() }
                 }
             }
-            Text("Если после выдачи разрешения статус не обновился, перезапустите «Что это?» из строки меню.")
+            Text("Если после выдачи разрешения статус не обновился, перезапустите Force Click Manager из строки меню.")
                 .font(.caption).foregroundStyle(.secondary)
         case 2:
             Text("Что показывать после вызова").font(.title3.bold())

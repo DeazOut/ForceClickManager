@@ -4,9 +4,9 @@ import os
 
 /// Диагностика без пользовательских данных: исходный текст, ответы и ключи сюда не пишутся.
 enum Log {
-    static let app = Logger(subsystem: "ru.chtoeto.app", category: "app")
-    static let net = Logger(subsystem: "ru.chtoeto.app", category: "net")
-    static let ax = Logger(subsystem: "ru.chtoeto.app", category: "ax")
+    static let app = Logger(subsystem: "com.deazout.ForceClickManager", category: "app")
+    static let net = Logger(subsystem: "com.deazout.ForceClickManager", category: "net")
+    static let ax = Logger(subsystem: "com.deazout.ForceClickManager", category: "ax")
 }
 
 enum AnswerError: LocalizedError, Equatable {
@@ -284,7 +284,7 @@ enum AnswerProviderFactory {
 }
 
 /// Отчёт для ручного тестирования. Выключен по умолчанию; включается только командой
-/// `defaults write ru.chtoeto.app QAReportPath /путь/к/файлу` и выключается `defaults delete ru.chtoeto.app QAReportPath`.
+/// `defaults write com.deazout.ForceClickManager QAReportPath /путь/к/файлу` и выключается `defaults delete com.deazout.ForceClickManager QAReportPath`.
 /// В обычной работе ничего не пишет.
 enum QAReport {
     static var path: String? {

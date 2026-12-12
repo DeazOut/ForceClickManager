@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 @main
-enum ChtoEtoMain {
+enum ForceClickManagerMain {
     @MainActor
     static func main() {
         let app = NSApplication.shared
@@ -23,7 +23,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var onboardingWindow: NSWindow?
 
     func showSettings() {
-        settingsWindow = show(settingsWindow, title: "Настройки «Что это?»") { AnyView(SettingsView()) }
+        settingsWindow = show(settingsWindow, title: "Настройки Force Click Manager") { AnyView(SettingsView()) }
     }
 
     func showTest() {
@@ -32,7 +32,7 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     func showOnboarding() {
-        onboardingWindow = show(onboardingWindow, title: "Добро пожаловать в «Что это?»") {
+        onboardingWindow = show(onboardingWindow, title: "Добро пожаловать в Force Click Manager") {
             AnyView(OnboardingView(onFinish: { [weak self] in self?.onboardingWindow?.close() }))
         }
     }
@@ -153,10 +153,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let main = NSMenu()
 
         let appItem = NSMenuItem()
-        let appMenu = NSMenu(title: "Что это?")
+        let appMenu = NSMenu(title: "Force Click Manager")
         appMenu.addItem(item("Настройки…", #selector(openSettings), key: ","))
         appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Скрыть «Что это?»", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(NSMenuItem(title: "Скрыть Force Click Manager", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
         appMenu.addItem(.separator())
         appMenu.addItem(item("Выйти", #selector(quit), key: "q"))
         appItem.submenu = appMenu
@@ -192,7 +192,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         let menu = NSMenu()
-        let header = NSMenuItem(title: "Что это?", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: "Force Click Manager", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
@@ -216,10 +216,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func updateStatusItem() {
         let name = settings.paused ? "pause.circle" : "text.magnifyingglass"
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Что это?")
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: "Force Click Manager")
         image?.isTemplate = true
         statusItem?.button?.image = image
-        statusItem?.button?.toolTip = settings.paused ? "«Что это?» приостановлено" : "«Что это?» — \(settings.shortcut.displayString)"
+        statusItem?.button?.toolTip = settings.paused ? "Force Click Manager приостановлено" : "Force Click Manager — \(settings.shortcut.displayString)"
         pauseItem?.state = settings.paused ? .on : .off
     }
 

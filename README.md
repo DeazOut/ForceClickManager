@@ -1,27 +1,31 @@
-# «Что это?» для macOS
+# Force Click Manager для macOS
 
 Наведите указатель на незнакомое слово в любой программе, сильно нажмите на трекпад (или нажмите **⌃⌥E**) — рядом появится перевод или короткое объяснение. Ничего не нужно выделять, копировать и вводить.
+
+Слово под указателем подсвечивается жёлтым — как в системном словаре macOS.
+
+> Раньше приложение называлось «Что это?» (`ru.chtoeto.app`). При первом запуске Force Click Manager переносит настройки со старого имени; разрешение «Универсальный доступ» нужно выдать один раз заново.
 
 ## Сборка
 
 Нужны macOS 13 Ventura или новее и Xcode 15 или новее.
 
 ```bash
-cd ChtoEto
-xcodebuild -project ChtoEto.xcodeproj -scheme ChtoEto -configuration Release -derivedDataPath build build
+cd ForceClickManager
+xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -configuration Release -derivedDataPath build build
 ```
 
-Готовое приложение: `build/Build/Products/Release/ChtoEto.app`. Перетащите его в «Программы» и запустите из Finder. В строке меню появится значок с лупой.
+Готовое приложение: `build/Build/Products/Release/Force Click Manager.app`. Перетащите его в «Программы» и запустите из Finder. В строке меню появится значок с лупой.
 
-Без Терминала: откройте `build.applescript` в «Редакторе скриптов» и нажмите ▶ — он соберёт проект, прогонит тесты, установит приложение в «Программы» и запустит его. Журналы будут в `build.log` и `test.log`.
+Без Терминала: откройте `build.applescript` в «Редакторе скриптов» и нажмите ▶ — он запустит `scripts/install.sh`, журнал будет в `install.log`.
 
 Автотесты:
 
 ```bash
-xcodebuild -project ChtoEto.xcodeproj -scheme ChtoEto -derivedDataPath build test
+xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -derivedDataPath build test
 ```
 
-**Рекомендуемый способ — `scripts/install.sh`**: собирает, подписывает постоянным локальным сертификатом «ChtoEto Local Signing» (создаётся в связке ключей при первом запуске), устанавливает в «Программы» и запускает. С постоянной подписью разрешение «Универсальный доступ» сохраняется после пересборок.
+**Рекомендуемый способ — `scripts/install.sh`**: собирает, подписывает постоянным локальным сертификатом «Force Click Manager Local Signing» (создаётся в связке ключей при первом запуске), устанавливает в «Программы» и запускает. С постоянной подписью разрешение «Универсальный доступ» сохраняется после пересборок.
 
 Если собирать только командой `xcodebuild`, приложение подписывается ad-hoc, и после каждой пересборки macOS считает его новой программой — разрешение придётся выдавать заново.
 
@@ -29,9 +33,9 @@ xcodebuild -project ChtoEto.xcodeproj -scheme ChtoEto -derivedDataPath build tes
 
 ## От первого запуска до сильного нажатия в Safari
 
-1. Запустите `ChtoEto.app`. Откроется мастер настройки.
+1. Запустите `Force Click Manager.app`. Откроется мастер настройки.
 2. **Как вызывать**: «Сильное нажатие — встроенное» уже выбрано по умолчанию. Включённый переключатель «Не открывать системный словарь при сильном нажатии» перехватывает жест, поэтому настройки трекпада менять не нужно.
-3. **Разрешение**: нажмите «Открыть системные настройки» и включите «Что это?» в «Универсальном доступе». Если macOS попросит «Мониторинг ввода» — включите и его.
+3. **Разрешение**: нажмите «Открыть системные настройки» и включите Force Click Manager в «Универсальном доступе». Если macOS попросит «Мониторинг ввода» — включите и его.
 4. **Что показывать**: «Показать ответ рядом». Источник ответа:
    - сразу и без интернета работает **Словарь macOS** (только отдельные слова);
    - лучше всего — **GLM-4.7-Flash от Z.ai**, бесплатная китайская нейросеть: зарегистрируйтесь на z.ai, создайте API-ключ, вставьте его и нажмите «Проверить соединение».
@@ -83,17 +87,19 @@ xcodebuild -project ChtoEto.xcodeproj -scheme ChtoEto -derivedDataPath build tes
 ## Структура проекта
 
 ```
-ChtoEto/
+ForceClickManager/
   App/AppDelegate.swift              — строка меню, окна, запуск
   Invocation/Triggers.swift          — сочетание клавиш (Carbon) и встроенное сильное нажатие (CGEventTap)
   Invocation/TextExtractor.swift     — текст под указателем через Accessibility
   Invocation/InvocationCoordinator.swift — единый обработчик вызова
   Card/Card.swift                    — плавающая карточка (NSPanel)
+  Card/WordHighlighter.swift         — жёлтая подсветка слова под указателем
+  Assets.xcassets                    — иконка приложения
   Answer/AnswerClients.swift         — OpenAI-совместимые, Ollama, Словарь macOS
   Settings/                          — настройки (UserDefaults) и ключи (Keychain)
   Core/                              — чистая логика с автотестами: URL поиска, поиск слова, защита от поздних ответов, промпт, размещение карточки
   UI/                                — настройки, мастер первого запуска, экран проверки
-ChtoEtoTests/CoreTests.swift
+ForceClickManagerTests/CoreTests.swift, ProviderTests.swift
 ```
 
 ## Что проверено
@@ -139,10 +145,10 @@ Mac: macOS 27.2.1, Xcode 27.2, Apple Silicon.
 
 ### Разрешение в macOS 27
 
-В macOS 27 «Универсальный доступ» в разделе приватности называется **Конфиденциальность и безопасность → Device Control and Data Access**. Включите там ChtoEto.
+В macOS 27 «Универсальный доступ» в разделе приватности называется **Конфиденциальность и безопасность → Device Control and Data Access**. Включите там Force Click Manager.
 
-Приложение подписано ad-hoc, поэтому после каждой пересборки macOS считает его новым, и старое разрешение не действует. Если переключатель включён, а доступа нет, выполните `tccutil reset Accessibility ru.chtoeto.app`, запустите приложение из Finder и включите переключатель заново.
+Приложение подписано ad-hoc, поэтому после каждой пересборки macOS считает его новым, и старое разрешение не действует. Если переключатель включён, а доступа нет, выполните `tccutil reset Accessibility com.deazout.ForceClickManager`, запустите приложение из Finder и включите переключатель заново.
 
 ### Режим QA-отчёта (для разработки)
 
-`defaults write ru.chtoeto.app QAReportPath ~/qa.log` — приложение будет записывать в файл, что пришёл вызов, что найдено и что показала карточка. Выключение: `defaults delete ru.chtoeto.app QAReportPath`. По умолчанию выключен и ничего не пишет.
+`defaults write com.deazout.ForceClickManager QAReportPath ~/qa.log` — приложение будет записывать в файл, что пришёл вызов, что найдено и что показала карточка. Выключение: `defaults delete com.deazout.ForceClickManager QAReportPath`. По умолчанию выключен и ничего не пишет.

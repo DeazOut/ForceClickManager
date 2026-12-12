@@ -1,3 +1,2 @@
--- Сборка «Что это?»: собирает, прогоняет тесты, копирует в /Applications и запускает.
--- Журналы пишутся в build.log и test.log рядом с проектом.
-do shell script "cd ~/Documents/ChtoEto && nohup /bin/sh -c 'export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer; echo START $(date) > build.log; /usr/bin/xcodebuild -version >> build.log 2>&1; /usr/bin/xcodebuild -project ChtoEto.xcodeproj -scheme ChtoEto -configuration Release -derivedDataPath build build >> build.log 2>&1; B=$?; echo BUILD_EXIT=$B >> build.log; /usr/bin/xcodebuild -project ChtoEto.xcodeproj -scheme ChtoEto -derivedDataPath build test > test.log 2>&1; echo TEST_EXIT=$? >> test.log; if [ $B -eq 0 ]; then pkill -x ChtoEto; sleep 1; rm -rf /Applications/ChtoEto.app; ditto build/Build/Products/Release/ChtoEto.app /Applications/ChtoEto.app && echo INSTALLED >> build.log; open /Applications/ChtoEto.app; fi; echo DONE >> build.log' > /dev/null 2>&1 &"
+-- Сборка Force Click Manager без Терминала: запускает scripts/install.sh и пишет журнал в install.log рядом с проектом.
+do shell script "cd ~/Documents/ForceClickManager && nohup /bin/sh scripts/install.sh > install.log 2>&1 &"

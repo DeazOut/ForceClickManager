@@ -50,9 +50,9 @@ struct ActivationPicker: View {
     private var explanation: String {
         switch settings.activation {
         case .forceClickBuiltIn:
-            return "Наведите указатель на слово и сильно нажмите на трекпад до второго щелчка. Работает без сторонних программ: «Что это?» перехватывает жест, и системный словарь не появляется. Проверьте на экране «Проверить жест»; если не сработает, выберите BetterTouchTool. Сочетание клавиш работает в любом случае."
+            return "Наведите указатель на слово и сильно нажмите на трекпад до второго щелчка. Работает без сторонних программ: Force Click Manager перехватывает жест, и системный словарь не появляется. Проверьте на экране «Проверить жест»; если не сработает, выберите BetterTouchTool. Сочетание клавиш работает в любом случае."
         case .forceClickBTT:
-            return "BetterTouchTool — отдельная платная утилита (есть бесплатный пробный период). Она надёжно ловит сильное нажатие и «нажимает» за вас сочетание клавиш «Что это?». Само приложение без неё полностью работает по сочетанию клавиш."
+            return "BetterTouchTool — отдельная платная утилита (есть бесплатный пробный период). Она надёжно ловит сильное нажатие и «нажимает» за вас сочетание клавиш Force Click Manager. Само приложение без неё полностью работает по сочетанию клавиш."
         case .hotkeyOnly:
             return "Наведите указатель на слово и нажмите сочетание клавиш. Подходит для любого Mac, в том числе без трекпада Force Touch."
         }
@@ -73,7 +73,7 @@ struct BTTInstructions: View {
                 "Откройте «Проверить жест» и сильно нажмите на слово в TextEdit или Safari.",
             ])
             if let configured = settings.bttConfiguredShortcut, configured != settings.shortcut {
-                Label("Сочетание изменилось. В BetterTouchTool сейчас назначено \(configured.displayString), а «Что это?» ждёт \(settings.shortcut.displayString). Откройте жест Single Finger FORCE Click и замените действие на \(settings.shortcut.displayString).",
+                Label("Сочетание изменилось. В BetterTouchTool сейчас назначено \(configured.displayString), а Force Click Manager ждёт \(settings.shortcut.displayString). Откройте жест Single Finger FORCE Click и замените действие на \(settings.shortcut.displayString).",
                       systemImage: "exclamationmark.triangle.fill")
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
@@ -100,7 +100,7 @@ struct LookUpInstructions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("По умолчанию сильное нажатие в macOS открывает системный словарь. Чтобы он не появлялся одновременно с «Что это?», перенесите его на касание тремя пальцами. «Что это?» не меняет системные настройки само.")
+            Text("По умолчанию сильное нажатие в macOS открывает системный словарь. Чтобы он не появлялся одновременно с Force Click Manager, перенесите его на касание тремя пальцами. Force Click Manager не меняет системные настройки само.")
                 .fixedSize(horizontal: false, vertical: true)
             Steps(items: [
                 "Системные настройки → Трекпад → «Выбор и нажатие».",

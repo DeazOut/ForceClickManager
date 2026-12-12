@@ -4,4 +4,6 @@ DerivedData/
 xcuserdata/
 *.xcuserstate
 build.log
+test.log
+install.log
 tools/

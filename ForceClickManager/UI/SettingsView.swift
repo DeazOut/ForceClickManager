@@ -40,7 +40,7 @@ struct ActivationSettingsTab: View {
             if settings.activation == .forceClickBuiltIn {
                 Section("Встроенное распознавание сильного нажатия") {
                     Toggle("Не открывать системный словарь при сильном нажатии", isOn: $settings.suppressLookUp)
-                    Text("«Что это?» перехватывает сильное нажатие, и системное окно словаря не появляется. Касание тремя пальцами продолжает открывать системный словарь, если вы его так настроили.")
+                    Text("Force Click Manager перехватывает сильное нажатие, и системное окно словаря не появляется. Касание тремя пальцами продолжает открывать системный словарь, если вы его так настроили.")
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     StatusRow(ok: diag.accessibilityGranted, text: diag.accessibilityGranted ? "Доступ «Универсальный доступ» есть" : "Нужен доступ «Универсальный доступ»")
                     StatusRow(ok: diag.forceMonitorRunning, text: diag.forceMonitorRunning ? "Распознаватель запущен" : "Распознаватель не запущен — нужно разрешение «Мониторинг ввода»")
@@ -60,7 +60,7 @@ struct ActivationSettingsTab: View {
             Section("Общее") {
                 Toggle("Запускать при входе в систему", isOn: Binding(
                     get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
-                Toggle("Приостановить «Что это?»", isOn: $settings.paused)
+                Toggle("Приостановить Force Click Manager", isOn: $settings.paused)
             }
         }
         .formStyle(.grouped)
@@ -126,7 +126,7 @@ struct ResultModePicker: View {
             Text("Компактная карточка возле слова с переводом или коротким объяснением. Источник ответа выбирается на вкладке «Ответ». \(settings.provider.destination(baseURL: settings.baseURL(for: settings.provider)))")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         case .google:
-            Text("Откроется обычная страница поиска Google в вашем браузере. Текст отправляется в Google, и Google сам решает, показывать ли ИИ-обзор. «Что это?» не читает страницу выдачи и не управляет браузером.")
+            Text("Откроется обычная страница поиска Google в вашем браузере. Текст отправляется в Google, и Google сам решает, показывать ли ИИ-обзор. Force Click Manager не читает страницу выдачи и не управляет браузером.")
                 .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -213,7 +213,7 @@ struct ExclusionsTab: View {
                     Button("Сбросить") { settings.excludedBundleIDs = AppSettings.defaultExcluded }
                 }
             } header: {
-                Text("В этих приложениях «Что это?» ничего не читает и не отправляет")
+                Text("В этих приложениях Force Click Manager ничего не читает и не отправляет")
             } footer: {
                 Text("Поля паролей пропускаются во всех приложениях автоматически.")
             }
