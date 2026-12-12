@@ -80,7 +80,7 @@ final class InvocationCoordinator {
         let provider: () -> CGRect?
         let originAX: CGRect
         let anchor: CGRect
-        let highlight: CGRect?
+        let highlight: [CGRect]
     }
 
     private var tracking: Tracking?
@@ -89,7 +89,7 @@ final class InvocationCoordinator {
     /// Дальше этого (в точках) текст уехал — карточка уже не про то, что на экране.
     static let maxTrackDistance: CGFloat = 240
 
-    private func startTracking(_ provider: (() -> CGRect?)?, anchor: CGRect, highlight: CGRect?) {
+    private func startTracking(_ provider: (() -> CGRect?)?, anchor: CGRect, highlight: [CGRect]) {
         stopTracking()
         guard let provider, let origin = provider() else { return }
         tracking = Tracking(provider: provider, originAX: origin, anchor: anchor, highlight: highlight)
@@ -136,7 +136,7 @@ final class InvocationCoordinator {
             card.close()
             return
         }
-        if let h = tr.highlight { highlighter.move(h.offsetBy(dx: dx, dy: dy)) }
+        highlighter.move(by: dx, dy, from: tr.highlight)
         card.reposition(anchor: moved)
     }
 
@@ -212,13 +212,14 @@ final class InvocationCoordinator {
             let detection = ContentClassifier.detect(text: t.text, context: t.context, range: t.rangeInContext, linkURL: t.linkURL)
             QAReport.write("detected: \(detection.content) range=\(detection.range.map { NSStringFromRange($0) } ?? "-")")
             // Подсвечиваем и привязываем карточку ко всему найденному: «1 200 руб.», «12 декабря 2026 г.», адрес целиком.
-            let entity = entityRect(detection.range, in: t, word: wordRect)
-            if let entity { currentAnchor = entity }
+            // Фрагмент может быть перенесён на следующую строку — тогда рамок несколько, по одной на строку.
+            let entity = entityRects(detection.range, in: t, word: wordRect)
+            if let entity { currentAnchor = entity.dropFirst().reduce(entity[0]) { $0.union($1) } }
             if presentSmart(detection.content, for: t) {
-                let h = t.linkURL == nil ? (entity ?? wordRect) : nil
-                if let h { highlighter.show(h) }
-                let range = entity != nil ? detection.range : t.rangeInContext
-                startTracking(tracker(for: t, range: range), anchor: currentAnchor, highlight: h)
+                let h: [CGRect] = t.linkURL == nil ? (entity ?? wordRect.map { [$0] } ?? []) : []
+                if !h.isEmpty { highlighter.show(h) }
+                // Для слежения за прокруткой хватает слова под пальцем: весь фрагмент сдвигается так же.
+                startTracking(tracker(for: t, range: t.rangeInContext), anchor: currentAnchor, highlight: h)
                 return
             }
             currentAnchor = anchor
@@ -232,7 +233,7 @@ final class InvocationCoordinator {
         case .card:
             request(.auto)
             if let wordRect { highlighter.show(wordRect) }
-            startTracking(tracker(for: t, range: t.rangeInContext), anchor: currentAnchor, highlight: wordRect)
+            startTracking(tracker(for: t, range: t.rangeInContext), anchor: currentAnchor, highlight: wordRect.map { [$0] } ?? [])
         }
     }
 
@@ -427,18 +428,24 @@ final class InvocationCoordinator {
         return lines
     }
 
-    /// Рамка распознанного фрагмента. Только если он на той же строке, что и слово, — иначе подсвечиваем слово.
-    private func entityRect(_ range: NSRange?, in t: ExtractedText, word: CGRect?) -> CGRect? {
-        guard t.kind == .word, let range, let own = t.rangeInContext, range != own,
-              let ax = t.contextBounds?(range) else { return nil }
-        let r = CoordinateConverter.cocoaRect(fromAX: ax, primaryScreenHeight: primaryHeight)
+    /// Рамки распознанного фрагмента в координатах AppKit, по одной на строку.
+    /// nil — подсвечиваем только слово (фрагмент совпадает со словом или границы недоступны).
+    private func entityRects(_ range: NSRange?, in t: ExtractedText, word: CGRect?) -> [CGRect]? {
+        guard t.kind == .word, let range, let own = t.rangeInContext, range != own else { return nil }
+        var ax = t.contextLineRects?(range) ?? []
+        if ax.isEmpty, let one = t.contextBounds?(range) { ax = [one] }
+        let rects = ax.map { CoordinateConverter.cocoaRect(fromAX: $0, primaryScreenHeight: primaryHeight) }
+        guard let first = rects.first else { return nil }
+        let union = rects.dropFirst().reduce(first) { $0.union($1) }
         if let word {
-            guard r.insetBy(dx: -2, dy: -2).intersects(word), r.height <= word.height * 1.8 else {
-                QAReport.write("entity rect отброшен: \(r) слово: \(word)")
+            let lineHeight = max(word.height, 8)
+            guard union.insetBy(dx: -2, dy: -2).intersects(word),
+                  rects.allSatisfy({ $0.height <= lineHeight * 1.8 }), rects.count <= 6 else {
+                QAReport.write("entity rects отброшены: \(rects) слово: \(word)")
                 return nil
             }
         }
-        return r
+        return rects
     }
 
     /// Подсвечиваем только слово (выделение и так видно), и только если известны его границы.

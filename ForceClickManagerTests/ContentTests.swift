@@ -190,4 +190,46 @@ final class ContentClassifierTests: XCTestCase {
         let tomorrow = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 12))!
         XCTAssertEqual(DateText.relative(tomorrow, hasTime: false, now: now, calendar: cal), "завтра")
     }
+
+    // MARK: - Переносы строк
+
+    func testAddressWithSlashBuildingAndLineBreak() {
+        let ctx = "Большой Саввинский переулок, 16/14с7"
+        XCTAssertEqual(detect("Саввинский", in: ctx).content, .address("Большой Саввинский переулок, 16/14с7"))
+        let wrapped = "Большой Саввинский переулок,\n16/14с7"
+        let d = detect("16", in: wrapped)
+        XCTAssertEqual(sub(wrapped, d.range), wrapped)
+        XCTAssertEqual(d.content, .address("Большой Саввинский переулок, 16/14с7"))
+        if case .address(let a) = detect("Тверская", in: "Тверская улица, 12 стр. 3, офис 5").content {
+            XCTAssertTrue(a.hasPrefix("Тверская улица, 12 стр. 3"), a)
+        } else { XCTFail("Тверская") }
+        // «27 с 9 до 18» — «с 9» не строение.
+        if case .address(let a) = detect("Ленина", in: "ул. Ленина, 27 с 9 до 18").content {
+            XCTAssertTrue(a.hasPrefix("ул. Ленина, 27"), a)
+            XCTAssertFalse(a.contains("с 9"), a)
+        } else { XCTFail("Ленина") }
+    }
+
+    func testMoneyAndUnitsAcrossLineBreak() {
+        let ctx = "Стоимость 1200\nевро за курс"
+        XCTAssertEqual(detect("1200", in: ctx).content, .money(amount: 1200, currency: "EUR", text: "1200 евро"))
+        XCTAssertEqual(detect("евро", in: ctx).content, .money(amount: 1200, currency: "EUR", text: "1200 евро"))
+        XCTAssertEqual(classify("360", in: "давление 360\nкПа"), .measurement(value: 360, unit: "kPa", text: "360 кПа"))
+    }
+
+    func testLineGrouping() {
+        // Три слова на первой строке и два на второй (координаты AX, ось Y вниз).
+        let rects = [
+            CGRect(x: 100, y: 10, width: 60, height: 20), CGRect(x: 165, y: 10, width: 80, height: 20),
+            CGRect(x: 250, y: 11, width: 70, height: 19),
+            CGRect(x: 10, y: 40, width: 40, height: 20), CGRect(x: 55, y: 40, width: 30, height: 20),
+        ]
+        let lines = LineGrouping.lines(rects)
+        XCTAssertEqual(lines.count, 2)
+        XCTAssertEqual(lines[0], CGRect(x: 100, y: 10, width: 220, height: 20))
+        XCTAssertEqual(lines[1], CGRect(x: 10, y: 40, width: 75, height: 20))
+        let text = "Большой Саввинский переулок,\n16/14с7"
+        let toks = LineGrouping.tokens(in: text, range: NSRange(location: 0, length: (text as NSString).length))
+        XCTAssertEqual(toks.map { (text as NSString).substring(with: $0) }, ["Большой", "Саввинский", "переулок,", "16/14с7"])
+    }
 }

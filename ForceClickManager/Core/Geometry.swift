@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 /// Перевод координат Accessibility (начало — левый верхний угол основного экрана, ось Y вниз)
 /// в координаты AppKit (левый нижний угол основного экрана, ось Y вверх). Работает для всех мониторов.
@@ -62,4 +63,26 @@ struct ForceClickDetector {
     }
 
     mutating func mouseUp() { fired = false }
+}
+
+/// Подсветка фрагмента, перенесённого на следующие строки: прямоугольники слов → по одному на строку.
+enum LineGrouping {
+    /// rects — границы кусков текста в порядке текста (любая система координат).
+    static func lines(_ rects: [CGRect]) -> [CGRect] {
+        var out: [CGRect] = []
+        for r in rects where r.width > 0 && r.height > 0 {
+            if let last = out.last, abs(r.midY - last.midY) < max(4, min(r.height, last.height) * 0.5), r.minX >= last.minX - 2 {
+                out[out.count - 1] = last.union(r)
+            } else {
+                out.append(r)
+            }
+        }
+        return out
+    }
+
+    /// Куски без пробелов внутри range (UTF-16): «16/14с7», «руб.», «переулок,».
+    static func tokens(in s: String, range: NSRange) -> [NSRange] {
+        let re = try! NSRegularExpression(pattern: "\\S+")
+        return re.matches(in: s, range: range).map(\.range)
+    }
 }

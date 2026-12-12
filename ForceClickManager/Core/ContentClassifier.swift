@@ -63,7 +63,7 @@ enum ContentClassifier {
                   CharacterSet.whitespacesAndNewlines.contains(c) { r.location += 1; r.length -= 1 }
             while r.length > 0, let c = ns.substring(with: NSRange(location: NSMaxRange(r) - 1, length: 1)).unicodeScalars.first,
                   CharacterSet.whitespacesAndNewlines.contains(c) { r.length -= 1 }
-            return (ns.substring(with: r), r)
+            return (collapseSpaces(ns.substring(with: r)), r)
         }
 
         var candidates: [(priority: Int, range: NSRange, content: DetectedContent)] = []
@@ -111,6 +111,11 @@ enum ContentClassifier {
         return plain
     }
 
+    /// «переулок,\n16» → «переулок, 16»: переносы строк внутри фрагмента — для заголовка и поиска на карте.
+    static func collapseSpaces(_ s: String) -> String {
+        s.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
     // MARK: - Адреса
 
     /// «Пироговская улица, 27» → «Большая Пироговская улица, 27»: детектор отбрасывает прилагательные перед названием.
@@ -122,7 +127,8 @@ enum ContentClassifier {
     }
 
     private static let streetTypes = "(?i:улица|ул\\.|проспект|просп\\.|пр-т|переулок|пер\\.|шоссе|бульвар|б-р|набережная|наб\\.|площадь|пл\\.|проезд|тупик|аллея|линия)"
-    private static let house = "(?:,\\s?|\\s)(?:(?i:д\\.|дом)\\s?)?\\d{1,4}[а-яА-Я]?(?![\\p{L}\\d])(?:(?:,\\s?|\\s)?(?:к\\d+|(?i:корп\\.?|корпус|стр\\.?|строение)\\s?\\d+))*"
+    /// Номер дома: «27», «32А», «16/14с7», «д. 5 к2», «12, стр. 3», «8 корп. 1».
+    private static let house = "(?:,\\s?|\\s)(?:(?i:д\\.|дом)\\s?)?\\d{1,4}(?:/\\d{1,4})?(?:[а-яА-Я](?![\\p{L}\\d]))?(?:(?:,\\s?|\\s)?(?:к\\d+|с\\d+|(?i:корп\\.?|корпус|стр\\.?|строение)\\s?\\d+))*(?![\\p{L}\\d])"
 
     static func russianAddressRanges(in ctx: String) -> [NSRange] {
         let full = NSRange(location: 0, length: (ctx as NSString).length)
@@ -233,13 +239,13 @@ enum ContentClassifier {
             guard let cur = currencyCode(ns.substring(with: m.range(at: 1))),
                   let v = parseNumber(ns.substring(with: m.range(at: 2))) else { continue }
             let k = m.range(at: 3).location != NSNotFound ? multiplier(ns.substring(with: m.range(at: 3))) : 1
-            return Detection(content: .money(amount: v * k, currency: cur, text: ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)), range: m.range)
+            return Detection(content: .money(amount: v * k, currency: cur, text: collapseSpaces(ns.substring(with: m.range))), range: m.range)
         }
         for m in suffix.matches(in: ctx, range: full) where covering(m.range) {
             guard let cur = currencyCode(ns.substring(with: m.range(at: 3))),
                   let v = parseNumber(ns.substring(with: m.range(at: 1))) else { continue }
             let k = m.range(at: 2).location != NSNotFound ? multiplier(ns.substring(with: m.range(at: 2))) : 1
-            return Detection(content: .money(amount: v * k, currency: cur, text: ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)), range: m.range)
+            return Detection(content: .money(amount: v * k, currency: cur, text: collapseSpaces(ns.substring(with: m.range))), range: m.range)
         }
         return nil
     }
@@ -273,7 +279,7 @@ enum ContentClassifier {
                   let unit = canonicalUnit(token) else { continue }
             // «1999 г.» — это год, а не граммы.
             if token.lowercased().hasPrefix("г"), v >= 1000, v <= 2200, v == v.rounded() { continue }
-            return Detection(content: .measurement(value: v, unit: unit, text: ns.substring(with: m.range)), range: m.range)
+            return Detection(content: .measurement(value: v, unit: unit, text: collapseSpaces(ns.substring(with: m.range))), range: m.range)
         }
         return nil
     }

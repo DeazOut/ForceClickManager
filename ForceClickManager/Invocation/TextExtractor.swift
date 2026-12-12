@@ -38,6 +38,8 @@ struct ExtractedText {
     /// Границы любого фрагмента контекста (UTF-16) в координатах Accessibility — чтобы подсветить
     /// «1 200 руб.» или «Большая Пироговская улица, 27» целиком, а не только слово под пальцем.
     var contextBounds: ((NSRange) -> CGRect?)? = nil
+    /// Границы фрагмента построчно — для адреса или суммы, перенесённых на следующую строку.
+    var contextLineRects: ((NSRange) -> [CGRect])? = nil
     /// Текущие границы выделения — чтобы карточка ехала за ним при прокрутке.
     var selectionBounds: (() -> CGRect?)? = nil
 }
@@ -257,7 +259,12 @@ final class TextExtractor {
             anchorAX: bounds(el, global),
             sentence: SentenceFinder.sentence(in: text, containing: match.range),
             app: app, method: "AXRangeForPosition", context: text, rangeInContext: match.range,
-            contextBounds: { [weak self] r in self?.bounds(el, CFRange(location: windowStart + r.location, length: r.length)) }))
+            contextBounds: { [weak self] r in self?.bounds(el, CFRange(location: windowStart + r.location, length: r.length)) },
+            contextLineRects: { [weak self] r in
+                LineGrouping.lines(LineGrouping.tokens(in: text, range: r).compactMap {
+                    self?.bounds(el, CFRange(location: windowStart + $0.location, length: $0.length))
+                })
+            }))
     }
 
     // MARK: - Веб-содержимое: WebKit (Safari, Почта) и Chromium/Electron (Chrome, Claude, VS Code)
@@ -343,7 +350,10 @@ final class TextExtractor {
                     anchorAX: boundsFor(match.range),
                     sentence: SentenceFinder.sentence(in: text, containing: match.range),
                     app: app, method: "текстовые маркеры: \(label)", context: text, rangeInContext: match.range,
-                    contextBounds: boundsFor))
+                    contextBounds: boundsFor,
+                    contextLineRects: { [weak self] r in
+                        self?.markerLineRects(host: host, marker: marker, offset: offset, target: r, in: text) ?? []
+                    }))
             }
         }
 
@@ -383,12 +393,105 @@ final class TextExtractor {
             }
         }
         guard let r = found, let match = WordFinder.word(in: value, at: r.location) else { return nil }
+        // Соседние куски текста того же абзаца: «<b>1200</b> евро», «ул. Ленина, <span>д. 5</span>».
+        let joined = joinWithNeighbours(el, value: value)
+        let ownRange = NSRange(location: match.range.location + joined.ownOffset, length: match.range.length)
+        let segments = joined.segments
+        let boundsIn: (NSRange) -> CGRect? = { [weak self] r in
+            guard let self else { return nil }
+            var u: CGRect?
+            for seg in segments {
+                let i = NSIntersectionRange(r, NSRange(location: seg.offset, length: seg.length))
+                guard i.length > 0, let b = self.bounds(seg.el, CFRange(location: i.location - seg.offset, length: i.length)) else { continue }
+                u = u.map { $0.union(b) } ?? b
+            }
+            return u
+        }
+        let ctx = joined.text
         return .text(ExtractedText(
             text: match.text, kind: .word,
             anchorAX: bounds(el, CFRange(location: match.range.location, length: match.range.length)),
-            sentence: SentenceFinder.sentence(in: value, containing: match.range),
-            app: app, method: "AXBoundsForRange (перебор слов)", context: value, rangeInContext: match.range,
-            contextBounds: { [weak self] r in self?.bounds(el, CFRange(location: r.location, length: r.length)) }))
+            sentence: SentenceFinder.sentence(in: ctx, containing: ownRange),
+            app: app, method: "AXBoundsForRange (перебор слов)" + (segments.count > 1 ? " +\(segments.count - 1) соседних" : ""),
+            context: ctx, rangeInContext: ownRange,
+            contextBounds: boundsIn,
+            contextLineRects: { r in LineGrouping.lines(LineGrouping.tokens(in: ctx, range: r).compactMap(boundsIn)) }))
+    }
+
+    private struct Segment { let el: AXUIElement; let offset: Int; let length: Int }
+
+    /// Склеивает текст элемента с соседними текстовыми элементами того же родителя (до 3 с каждой стороны, ≤ 800 символов).
+    /// Между кусками на разных строках без пробела ставим перевод строки, чтобы не склеить слова.
+    private func joinWithNeighbours(_ el: AXUIElement, value: String) -> (text: String, segments: [Segment], ownOffset: Int) {
+        let own = [Segment(el: el, offset: 0, length: (value as NSString).length)]
+        guard let p = parent(el), let kids = attr(p, "AXChildren") as? [AXUIElement], kids.count > 1,
+              let idx = kids.firstIndex(where: { CFEqual($0, el) }) else { return (value, own, 0) }
+        func text(_ e: AXUIElement) -> String? {
+            guard (attr(e, "AXRole") as? String) == "AXStaticText", let v = attr(e, "AXValue") as? String, !v.isEmpty else { return nil }
+            return v
+        }
+        var before: [(AXUIElement, String)] = []
+        var total = (value as NSString).length
+        var i = idx - 1
+        while i >= 0, before.count < 3, let v = text(kids[i]), total + (v as NSString).length <= 800 {
+            before.insert((kids[i], v), at: 0); total += (v as NSString).length; i -= 1
+        }
+        var after: [(AXUIElement, String)] = []
+        i = idx + 1
+        while i < kids.count, after.count < 3, let v = text(kids[i]), total + (v as NSString).length <= 800 {
+            after.append((kids[i], v)); total += (v as NSString).length; i += 1
+        }
+        guard !before.isEmpty || !after.isEmpty else { return (value, own, 0) }
+        var out = ""
+        var segs: [Segment] = []
+        var ownOffset = 0
+        var prev: (AXUIElement, String)?
+        for (e, v) in before + [(el, value)] + after {
+            if let (pe, pv) = prev {
+                let needsBreak: Bool = {
+                    if pv.last?.isWhitespace == true || v.first?.isWhitespace == true { return false }
+                    let pl = (pv as NSString).length
+                    guard let a = bounds(pe, CFRange(location: pl - 1, length: 1)), let b = bounds(e, CFRange(location: 0, length: 1)) else { return true }
+                    return abs(a.midY - b.midY) > max(a.height, b.height) * 0.5
+                }()
+                if needsBreak { out += "\n" }
+            }
+            let off = (out as NSString).length
+            if CFEqual(e, el) { ownOffset = off }
+            segs.append(Segment(el: e, offset: off, length: (v as NSString).length))
+            out += v
+            prev = (e, v)
+        }
+        return (out, segs, ownOffset)
+    }
+
+    /// Построчные границы фрагмента в веб-содержимом: один проход маркерами от начала до конца фрагмента.
+    private func markerLineRects(host: AXUIElement, marker: CFTypeRef, offset: Int, target: NSRange, in text: String) -> [CGRect] {
+        let back = offset - target.location
+        guard back >= 0, back + target.length <= 400 else { return [] }
+        var cur = marker
+        for _ in 0..<back {
+            guard let p = param(host, "AXPreviousTextMarkerForTextMarker", cur) else { return [] }
+            cur = p
+        }
+        var pos = target.location
+        var rects: [CGRect] = []
+        func step(_ n: Int) -> Bool {
+            for _ in 0..<max(0, n) {
+                guard let nx = param(host, "AXNextTextMarkerForTextMarker", cur) else { return false }
+                cur = nx
+            }
+            return true
+        }
+        for tok in LineGrouping.tokens(in: text, range: target) {
+            guard step(tok.location - pos) else { break }
+            let start = cur
+            guard step(tok.length) else { break }
+            pos = NSMaxRange(tok)
+            if let r = param(host, "AXTextMarkerRangeForUnorderedTextMarkers", [start, cur] as CFArray),
+               let b = rect(param(host, "AXBoundsForTextMarkerRange", r)) { rects.append(b) }
+        }
+        return LineGrouping.lines(rects)
     }
 
     /// Границы фрагмента в веб-содержимом: от маркера под указателем шагаем назад к началу фрагмента
