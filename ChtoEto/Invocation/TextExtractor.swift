@@ -66,7 +66,37 @@ final class TextExtractor {
         AXUIElementSetMessagingTimeout(systemWide, 0.6)
     }
 
+    /// Отладка для QA-отчёта: роли и имена атрибутов элемента (без текста).
+    private(set) var lastDebug = ""
+    private var accessibilityEnabledPids = Set<pid_t>()
+
+    static let chromiumBrowsers: Set<String> = [
+        "com.google.Chrome", "com.google.Chrome.beta", "com.google.Chrome.canary", "com.brave.Browser",
+        "com.microsoft.edgemac", "company.thebrowser.Browser", "com.operasoftware.Opera",
+        "ru.yandex.desktop.yandex-browser", "com.vivaldi.Vivaldi", "org.chromium.Chromium",
+    ]
+
     func extract(atAX point: CGPoint, excluded: Set<String>) -> ExtractionOutcome {
+        let first = extractOnce(atAX: point, excluded: excluded)
+        guard case .nothing(_, let app?) = first, !accessibilityEnabledPids.contains(app.pid) else { return first }
+        // Chromium и Electron (Claude, Chrome, VS Code…) строят дерево доступности только по запросу.
+        // Включаем его один раз для процесса и повторяем попытку.
+        enableAccessibility(for: app)
+        usleep(300_000)
+        return extractOnce(atAX: point, excluded: excluded)
+    }
+
+    private func enableAccessibility(for app: AppInfo) {
+        accessibilityEnabledPids.insert(app.pid)
+        let appEl = AXUIElementCreateApplication(app.pid)
+        AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        if let b = app.bundleID, Self.chromiumBrowsers.contains(b) {
+            AXUIElementSetAttributeValue(appEl, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue)
+        }
+    }
+
+    private func extractOnce(atAX point: CGPoint, excluded: Set<String>) -> ExtractionOutcome {
+        lastDebug = ""
         guard AXIsProcessTrusted() else { return .noPermission }
 
         var hit: AXUIElement?
@@ -80,17 +110,34 @@ final class TextExtractor {
         let app = AppInfo(pid: pid)
         if let b = app.bundleID, excluded.contains(b) { return .excluded(app) }
         if isSecure(element) { return .secureField(app) }
+        if QAReport.path != nil { lastDebug = "\(app.bundleID ?? "?") " + debugDescription(element) }
 
         if let r = extractStandard(element, point, app) { return r }
-        if let r = extractWebKit(element, point, app) { return r }
-
-        // Chromium и Electron строят дерево доступности только по запросу.
-        enableManualAccessibility(pid: pid)
+        if let r = extractTextMarkers(element, point, app) { return r }
+        if let r = extractByWordBounds(element, point, app) { return r }
 
         if let sel = selectionInSameWindow(element: element, pid: pid, app: app) {
             return .selectionUnverified(sel)
         }
         return .nothing(reason: "Приложение не сообщает текст в этом месте.", app: app)
+    }
+
+    private func debugDescription(_ el: AXUIElement) -> String {
+        var parts: [String] = []
+        var cur: AXUIElement? = el
+        for _ in 0..<3 {
+            guard let c = cur else { break }
+            var attrs: CFArray?
+            var params: CFArray?
+            AXUIElementCopyAttributeNames(c, &attrs)
+            AXUIElementCopyParameterizedAttributeNames(c, &params)
+            let role = (attr(c, "AXRole") as? String) ?? "?"
+            let a = (attrs as? [String])?.joined(separator: ",") ?? "-"
+            let p = (params as? [String])?.joined(separator: ",") ?? "-"
+            parts.append("[\(role)] attrs=\(a) params=\(p)")
+            cur = parent(c)
+        }
+        return parts.joined(separator: " <- ")
     }
 
     // MARK: - Обычные текстовые элементы (TextEdit, Заметки, Pages, Xcode…)
@@ -148,30 +195,34 @@ final class TextExtractor {
             app: app, method: "AXRangeForPosition"))
     }
 
-    // MARK: - WebKit (Safari, Почта, веб-вью) через текстовые маркеры
+    // MARK: - Веб-содержимое: WebKit (Safari, Почта) и Chromium/Electron (Chrome, Claude, VS Code)
 
-    private func extractWebKit(_ el: AXUIElement, _ point: CGPoint, _ app: AppInfo) -> ExtractionOutcome? {
+    private func extractTextMarkers(_ el: AXUIElement, _ point: CGPoint, _ app: AppInfo) -> ExtractionOutcome? {
         let host = webArea(from: el) ?? el
         var pt = point
         guard let ptValue = AXValueCreate(.cgPoint, &pt) else { return nil }
         guard let marker = param(el, "AXTextMarkerForPosition", ptValue) ?? param(host, "AXTextMarkerForPosition", ptValue)
         else { return nil }
 
-        // Выделение: проверяем, лежит ли маркер между началом и концом выделения.
+        // Выделение: указатель внутри него?
         if let selRange = attr(host, "AXSelectedTextMarkerRange"),
            let selText = param(host, "AXStringForTextMarkerRange", selRange) as? String,
-           !selText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-           let sStart = param(host, "AXStartTextMarkerForTextMarkerRange", selRange),
-           let sEnd = param(host, "AXEndTextMarkerForTextMarkerRange", selRange) {
-            let a = length(host, sStart, marker)
-            let b = length(host, marker, sEnd)
-            let total = (selText as NSString).length
-            if let a, let b, SelectionPolicy.pointIsBetween(startToPoint: a, pointToEnd: b, startToEnd: total) {
+           !selText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            var inside = false
+            if let sStart = param(host, "AXStartTextMarkerForTextMarkerRange", selRange),
+               let sEnd = param(host, "AXEndTextMarkerForTextMarkerRange", selRange),
+               let a = length(host, sStart, marker), let b = length(host, marker, sEnd) {
+                inside = SelectionPolicy.pointIsBetween(startToPoint: a, pointToEnd: b, startToEnd: (selText as NSString).length)
+            } else if let r = rect(param(host, "AXBoundsForTextMarkerRange", selRange)) {
+                // Chromium не умеет брать начало и конец диапазона — проверяем по прямоугольнику выделения.
+                inside = r.insetBy(dx: -2, dy: -2).contains(point)
+            }
+            if inside {
                 var t = selText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }
                 return .text(ExtractedText(text: t, kind: .selection,
                                            anchorAX: rect(param(host, "AXBoundsForTextMarkerRange", selRange)),
-                                           sentence: nil, app: app, method: "WebKit: выделение"))
+                                           sentence: nil, app: app, method: "текстовые маркеры: выделение"))
             }
         }
 
@@ -183,6 +234,29 @@ final class TextExtractor {
             return .nothing(reason: "Указатель не над словом.", app: app)
         }
 
+        // Фрагмент вокруг маркера: предложение → абзац → строка.
+        // Начало и конец берём функциями Previous…Start / Next…End — их понимают и WebKit, и Chromium.
+        let units: [(String, String, String)] = [
+            ("AXPreviousSentenceStartTextMarkerForTextMarker", "AXNextSentenceEndTextMarkerForTextMarker", "предложение"),
+            ("AXPreviousParagraphStartTextMarkerForTextMarker", "AXNextParagraphEndTextMarkerForTextMarker", "абзац"),
+            ("AXPreviousLineStartTextMarkerForTextMarker", "AXNextLineEndTextMarkerForTextMarker", "строка"),
+        ]
+        for (startName, endName, label) in units {
+            guard let start = param(host, startName, marker),
+                  let end = param(host, endName, marker),
+                  let range = param(host, "AXTextMarkerRangeForUnorderedTextMarkers", [start, end] as CFArray),
+                  let text = param(host, "AXStringForTextMarkerRange", range) as? String, !text.isEmpty,
+                  let offset = length(host, start, marker), offset <= (text as NSString).length
+            else { continue }
+            if let match = WordFinder.word(in: text, at: offset) {
+                return .text(ExtractedText(
+                    text: match.text, kind: .word, anchorAX: nil,
+                    sentence: SentenceFinder.sentence(in: text, containing: match.range),
+                    app: app, method: "текстовые маркеры: \(label)"))
+            }
+        }
+
+        // Старый путь WebKit: диапазон единицы + его начало.
         for unit in ["AXSentenceTextMarkerRangeForTextMarker", "AXParagraphTextMarkerRangeForTextMarker", "AXLineTextMarkerRangeForTextMarker"] {
             guard let range = param(host, unit, marker),
                   let text = param(host, "AXStringForTextMarkerRange", range) as? String, !text.isEmpty,
@@ -196,7 +270,32 @@ final class TextExtractor {
                     app: app, method: "WebKit: \(unit)"))
             }
         }
-        return .nothing(reason: "Под указателем нет слова.", app: app)
+        return nil
+    }
+
+    // MARK: - Запасной путь: перебор границ слов (AXBoundsForRange)
+
+    private func extractByWordBounds(_ el: AXUIElement, _ point: CGPoint, _ app: AppInfo) -> ExtractionOutcome? {
+        guard let value = attr(el, "AXValue") as? String else { return nil }
+        let ns = value as NSString
+        guard ns.length > 0, ns.length <= 4000, bounds(el, CFRange(location: 0, length: 1)) != nil else { return nil }
+        var found: NSRange?
+        var count = 0
+        ns.enumerateSubstrings(in: NSRange(location: 0, length: ns.length), options: .byWords) { _, r, _, stop in
+            count += 1
+            if count > 500 { stop.pointee = true; return }
+            if let b = self.bounds(el, CFRange(location: r.location, length: r.length)),
+               b.insetBy(dx: -1, dy: -2).contains(point) {
+                found = r
+                stop.pointee = true
+            }
+        }
+        guard let r = found, let match = WordFinder.word(in: value, at: r.location) else { return nil }
+        return .text(ExtractedText(
+            text: match.text, kind: .word,
+            anchorAX: bounds(el, CFRange(location: match.range.location, length: match.range.length)),
+            sentence: SentenceFinder.sentence(in: value, containing: match.range),
+            app: app, method: "AXBoundsForRange (перебор слов)"))
     }
 
     /// Длина текста между двумя маркерами в UTF-16.
@@ -228,11 +327,6 @@ final class TextExtractor {
         guard !t.isEmpty else { return nil }
         if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }
         return ExtractedText(text: t, kind: .selectionUnverified, anchorAX: nil, sentence: nil, app: app, method: "AXSelectedText")
-    }
-
-    private func enableManualAccessibility(pid: pid_t) {
-        let appEl = AXUIElementCreateApplication(pid)
-        AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
     }
 
     // MARK: - Защищённые поля

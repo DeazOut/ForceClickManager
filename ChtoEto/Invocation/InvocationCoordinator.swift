@@ -81,6 +81,7 @@ final class InvocationCoordinator {
         let outcome = extractor.extract(atAX: axPoint, excluded: Set(settings.excludedBundleIDs))
         Log.app.info("Вызов: \(source.rawValue, privacy: .public)")
         QAReport.write("invoke source=\(source.rawValue) mode=\(settings.resultMode.rawValue) provider=\(settings.provider.rawValue) testing=\(diagnostics.isTesting) outcome=\(outcome.summary)")
+        if case .nothing = outcome { QAReport.write("ax-debug: \(extractor.lastDebug)") }
 
         if diagnostics.isTesting {
             diagnostics.record(source, outcome)

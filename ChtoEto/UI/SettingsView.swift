@@ -39,6 +39,9 @@ struct ActivationSettingsTab: View {
             }
             if settings.activation == .forceClickBuiltIn {
                 Section("Встроенное распознавание сильного нажатия") {
+                    Toggle("Не открывать системный словарь при сильном нажатии", isOn: $settings.suppressLookUp)
+                    Text("«Что это?» перехватывает сильное нажатие, и системное окно словаря не появляется. Касание тремя пальцами продолжает открывать системный словарь, если вы его так настроили.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     StatusRow(ok: diag.accessibilityGranted, text: diag.accessibilityGranted ? "Доступ «Универсальный доступ» есть" : "Нужен доступ «Универсальный доступ»")
                     StatusRow(ok: diag.forceMonitorRunning, text: diag.forceMonitorRunning ? "Распознаватель запущен" : "Распознаватель не запущен — нужно разрешение «Мониторинг ввода»")
                     HStack {
@@ -51,7 +54,7 @@ struct ActivationSettingsTab: View {
             if settings.activation == .forceClickBTT {
                 Section("Настройка BetterTouchTool") { BTTInstructions() }
             }
-            if settings.activation.usesForceClick {
+            if settings.activation == .forceClickBTT || (settings.activation == .forceClickBuiltIn && !settings.suppressLookUp) {
                 Section("Системный словарь на трекпаде") { LookUpInstructions() }
             }
             Section("Общее") {

@@ -122,7 +122,10 @@ struct OnboardingView: View {
             if settings.activation == .forceClickBTT {
                 GroupBox("BetterTouchTool") { BTTInstructions().frame(maxWidth: .infinity, alignment: .leading) }
             }
-            if settings.activation.usesForceClick {
+            if settings.activation == .forceClickBuiltIn {
+                Toggle("Не открывать системный словарь при сильном нажатии", isOn: $settings.suppressLookUp)
+            }
+            if settings.activation == .forceClickBTT || (settings.activation == .forceClickBuiltIn && !settings.suppressLookUp) {
                 GroupBox("Системный словарь на трекпаде") { LookUpInstructions().frame(maxWidth: .infinity, alignment: .leading) }
             }
         case 1:

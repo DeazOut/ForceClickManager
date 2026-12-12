@@ -26,6 +26,7 @@ final class AppSettings: ObservableObject {
         static let onboardingDone = "onboardingDone"
         static let paused = "paused"
         static let cloudConsent = "cloudConsentProviders"
+        static let suppressLookUp = "suppressLookUp"
     }
 
     @Published var resultMode: ResultMode { didSet { d.set(resultMode.rawValue, forKey: K.resultMode) } }
@@ -45,6 +46,8 @@ final class AppSettings: ObservableObject {
     @Published var paused: Bool { didSet { d.set(paused, forKey: K.paused) } }
     /// Облачные провайдеры, которые пользователь явно выбрал (согласился отправлять текст).
     @Published var cloudConsent: [String] { didSet { d.set(cloudConsent, forKey: K.cloudConsent) } }
+    /// Не пускать сильное нажатие в системный словарь (только для встроенного распознавания).
+    @Published var suppressLookUp: Bool { didSet { d.set(suppressLookUp, forKey: K.suppressLookUp) } }
 
     static let defaultExcluded = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
@@ -53,7 +56,7 @@ final class AppSettings: ObservableObject {
 
     private init() {
         resultMode = ResultMode(rawValue: d.string(forKey: K.resultMode) ?? "") ?? .card
-        activation = ActivationMethod(rawValue: d.string(forKey: K.activation) ?? "") ?? .hotkeyOnly
+        activation = ActivationMethod(rawValue: d.string(forKey: K.activation) ?? "") ?? .forceClickBuiltIn
         shortcut = Self.load(Shortcut.self, K.shortcut, from: d) ?? .default
         bttConfiguredShortcut = Self.load(Shortcut.self, K.bttShortcut, from: d)
         searchTemplate = d.string(forKey: K.searchTemplate) ?? "{text}"
@@ -68,6 +71,7 @@ final class AppSettings: ObservableObject {
         onboardingDone = d.bool(forKey: K.onboardingDone)
         paused = d.bool(forKey: K.paused)
         cloudConsent = d.stringArray(forKey: K.cloudConsent) ?? []
+        suppressLookUp = d.object(forKey: K.suppressLookUp) as? Bool ?? true
     }
 
     // MARK: - Провайдер

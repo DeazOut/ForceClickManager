@@ -100,7 +100,7 @@ struct CardView: View {
             }
         case .permission:
             VStack(alignment: .leading, spacing: 8) {
-                Text("Чтобы прочитать слово под указателем, «Что это?» нужен доступ в «Конфиденциальность и безопасность → Универсальный доступ». Приложение читает только текст в точке вызова и ничего не меняет.")
+                Text("Чтобы прочитать слово под указателем, «Что это?» нужен доступ в «Конфиденциальность и безопасность → Универсальный доступ» (в macOS 27 — «Device Control and Data Access»). Приложение читает только текст в точке вызова и ничего не меняет.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Открыть системные настройки") { model.onAction(.openAccessibility) }

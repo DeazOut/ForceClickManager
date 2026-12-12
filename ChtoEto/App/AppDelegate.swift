@@ -93,6 +93,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             HotkeyManager.shared.register(s)
         }.store(in: &cancellables)
 
+        settings.$suppressLookUp.sink { [weak self] v in
+            self?.forceMonitor.suppressSystemLookUp = v
+        }.store(in: &cancellables)
+
         settings.$activation.sink { [weak self] _ in
             DispatchQueue.main.async { self?.updateForceMonitor() }
         }.store(in: &cancellables)
