@@ -13,7 +13,17 @@ mkdir -p "$OUT"
 xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -configuration Release \
   -derivedDataPath build/release ARCHS="arm64 x86_64" ONLY_ACTIVE_ARCH=NO build
 APP="build/release/Build/Products/Release/$APPNAME"
-codesign --force --deep --sign - "$APP"
+# Подпись постоянным сертификатом (тем же, что в install.sh): автообновление сверяет подпись новой версии
+# с установленной, а «Универсальный доступ» не сбрасывается после обновления. Сертификат создаёт install.sh.
+ID="Force Click Manager Local Signing"
+KC="$HOME/Library/Keychains/login.keychain-db"
+if security find-certificate -c "$ID" "$KC" >/dev/null 2>&1; then
+  codesign --force --deep --sign "$ID" --keychain "$KC" "$APP"
+else
+  echo "ВНИМАНИЕ: нет сертификата «$ID» — сначала запустите scripts/install.sh. Подписываю ad-hoc, автообновление у пользователей работать не будет."
+  codesign --force --deep --sign - "$APP"
+fi
+codesign -dr - "$APP" 2>&1 | tail -1
 lipo -archs "$APP/Contents/MacOS/Force Click Manager"
 
 # Фон окна: обычный и Retina в одном TIFF.

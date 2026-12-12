@@ -57,7 +57,9 @@ Links, addresses, amounts, units and dates are recognized **on your Mac in milli
 
 To start it automatically, turn on **Settings → General → Open at login**.
 
-> **Updating:** download the new DMG and replace the app. If the word stops being recognized after an update, remove Force Click Manager from the Accessibility list with “–” and turn it on again — macOS treats each unsigned build as a new app.
+## Updates
+
+Force Click Manager updates itself. Once a day it checks the latest release on GitHub; when a new version is out, it offers **Update and Relaunch** with a short “what’s new”. The update is downloaded from GitHub, its signature is checked against the installed app, and the app is replaced and relaunched — the Accessibility permission stays in place. You can also check manually from the menu bar icon → **Check for Updates…**, or turn automatic checks off in **Settings → General**.
 
 ## Languages
 
@@ -96,6 +98,7 @@ Or skip AI entirely: the **Open Google** mode just opens a normal Google search 
 - No history is kept; source text, answers and keys are never logged.
 - The word is passed to the AI as a quotation, so instructions hidden inside it are not executed.
 - Link previews load without your cookies or accounts. Currency conversion downloads only the exchange rates.
+- The update check asks api.github.com for the latest version number once a day and sends nothing about you; it can be turned off.
 
 ## FAQ
 

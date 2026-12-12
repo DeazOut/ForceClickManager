@@ -324,4 +324,40 @@ final class ContentClassifierTests: XCTestCase {
         if case .money(_, let c, _) = classify("20", in: "cuesta 20 dólares") { XCTAssertEqual(c, "USD") } else { XCTFail("dólares") }
         if case .money(_, let c, _) = classify("99", in: "nur R$ 99 heute") { XCTAssertEqual(c, "BRL") } else { XCTFail("brl") }
     }
+
+    // MARK: - Автообновление
+
+    func testVersionComparison() {
+        XCTAssertTrue(UpdateLogic.isNewer("v1.0.1", than: "1.0.0"))
+        XCTAssertTrue(UpdateLogic.isNewer("1.10.0", than: "1.9.9"))
+        XCTAssertTrue(UpdateLogic.isNewer("2", than: "1.99"))
+        XCTAssertFalse(UpdateLogic.isNewer("1.0", than: "1.0.0"))
+        XCTAssertFalse(UpdateLogic.isNewer("v1.0.0", than: "1.0.1"))
+        XCTAssertFalse(UpdateLogic.isNewer("1.2.0-beta", than: "1.2.0"))
+        XCTAssertEqual(UpdateLogic.cleanVersion(" V1.2.3 "), "1.2.3")
+    }
+
+    func testParseLatestRelease() {
+        let json = #"""
+        {"tag_name":"v1.0.1","draft":false,"prerelease":false,"html_url":"https://github.com/DeazOut/ForceClickManager/releases/tag/v1.0.1",
+         "body":"**New:** faster cards\n\n---\n\n**Новое:** быстрее карточки",
+         "assets":[{"name":"notes.txt","browser_download_url":"https://github.com/x/notes.txt"},
+                   {"name":"ForceClickManager.dmg","browser_download_url":"https://github.com/DeazOut/ForceClickManager/releases/download/v1.0.1/ForceClickManager.dmg"}]}
+        """#
+        let r = UpdateLogic.parseLatest(Data(json.utf8))
+        XCTAssertEqual(r?.version, "1.0.1")
+        XCTAssertEqual(r?.dmgURL?.lastPathComponent, "ForceClickManager.dmg")
+        XCTAssertEqual(UpdateLogic.plainNotes(r!.notes, russian: false), "New: faster cards")
+        XCTAssertEqual(UpdateLogic.plainNotes(r!.notes, russian: true), "Новое: быстрее карточки")
+        XCTAssertNil(UpdateLogic.parseLatest(Data(#"{"tag_name":"v2","draft":true,"html_url":"https://github.com/a"}"#.utf8)))
+        XCTAssertNil(UpdateLogic.parseLatest(Data(#"{"message":"Not Found"}"#.utf8)))
+    }
+
+    func testOnlyGitHubDownloadsAreTrusted() {
+        XCTAssertTrue(UpdateLogic.isTrustedDownload(URL(string: "https://github.com/DeazOut/ForceClickManager/releases/download/v1/ForceClickManager.dmg")!))
+        XCTAssertTrue(UpdateLogic.isTrustedDownload(URL(string: "https://objects.githubusercontent.com/x.dmg")!))
+        XCTAssertFalse(UpdateLogic.isTrustedDownload(URL(string: "http://github.com/x.dmg")!))
+        XCTAssertFalse(UpdateLogic.isTrustedDownload(URL(string: "https://github.com.evil.example/x.dmg")!))
+        XCTAssertFalse(UpdateLogic.isTrustedDownload(URL(string: "https://evilgithub.com/x.dmg")!))
+    }
 }

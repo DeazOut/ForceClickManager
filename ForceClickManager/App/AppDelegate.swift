@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         QAReport.write("launch trusted=\(AXIsProcessTrusted()) activation=\(settings.activation.rawValue) mode=\(settings.resultMode.rawValue)")
 
         coordinator.openSettings = { WindowManager.shared.showSettings() }
+        Updater.shared.start()
 
         HotkeyManager.shared.handler = { [weak self] in self?.coordinator.invoke(source: .hotkey) }
         HotkeyManager.shared.register(settings.shortcut)
@@ -219,6 +220,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func checkForUpdates() {
+        Updater.shared.check(userInitiated: true)
+    }
+
     private func buildStatusMenu() {
         let menu = NSMenu()
         let header = NSMenuItem(title: "Force Click Manager", action: nil, keyEquivalent: "")
@@ -228,6 +233,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(item(L("Настройки…"), #selector(openSettings), key: ","))
         menu.addItem(item(L("Проверить жест…"), #selector(openTest)))
         menu.addItem(item(L("Первоначальная настройка…"), #selector(openOnboarding)))
+        menu.addItem(item(L("Проверить обновления…"), #selector(checkForUpdates)))
         menu.addItem(.separator())
         pauseItem = item(L("Приостановить"), #selector(togglePause))
         menu.addItem(pauseItem)

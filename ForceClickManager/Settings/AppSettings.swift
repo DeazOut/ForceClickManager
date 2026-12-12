@@ -33,6 +33,9 @@ final class AppSettings: ObservableObject {
         static let currencyOnline = "currencyOnline"
     }
 
+    /// Раз в сутки проверять новую версию на GitHub (отправляется только запрос номера версии).
+    @Published var autoUpdate: Bool { didSet { d.set(autoUpdate, forKey: "autoUpdate") } }
+
     /// Язык интерфейса: "system" или код ("en", "ru", "zh-Hans"…). Меню и окна перестраиваются сразу.
     @Published var uiLanguage: String {
         didSet {
@@ -86,6 +89,7 @@ final class AppSettings: ObservableObject {
         searchTemplate = d.string(forKey: K.searchTemplate) ?? "{text}"
         answerLanguage = d.string(forKey: K.language) ?? AnswerLanguage.auto
         uiLanguage = d.string(forKey: Loc.defaultsKey) ?? UILanguage.system.rawValue
+        autoUpdate = d.object(forKey: "autoUpdate") as? Bool ?? true
         provider = ProviderID(rawValue: d.string(forKey: K.provider) ?? "") ?? .dictionary
         models = d.dictionary(forKey: K.models) as? [String: String] ?? [:]
         baseURLs = d.dictionary(forKey: K.baseURLs) as? [String: String] ?? [:]

@@ -62,6 +62,12 @@ struct ActivationSettingsTab: View {
                 Toggle(L("Запускать при входе в систему"), isOn: Binding(
                     get: { settings.launchAtLogin }, set: { settings.launchAtLogin = $0 }))
                 Toggle(L("Приостановить Force Click Manager"), isOn: $settings.paused)
+                Toggle(L("Проверять обновления автоматически"), isOn: $settings.autoUpdate)
+                HStack {
+                    Text(LF("Версия %@", Updater.shared.currentVersion)).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(L("Проверить обновления…")) { Updater.shared.check(userInitiated: true) }
+                }
             }
         }
         .formStyle(.grouped)
