@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" width="860" alt="Карточки адреса, валюты, единиц и даты">
+  <img src="docs/screenshots/hero.png" width="860" alt="Карточка адреса с картой и предпросмотр ссылки">
 </p>
 
 ## Что умеет
@@ -42,7 +42,12 @@
 Ссылки, адреса, суммы, единицы и даты распознаются **на вашем Mac за миллисекунды**, без нейросети. Подсвечивается весь фрагмент, даже если он перенесён на следующую строку. При прокрутке, щелчке мимо или переходе в другое приложение карточка плавно исчезает.
 
 <p align="center">
-  <img src="docs/screenshots/answer.png" width="560" alt="Карточка с ответом нейросети">
+  <img src="docs/screenshots/answer.png" width="400" alt="Карточка с ответом нейросети">
+  <img src="docs/screenshots/currency.png" width="400" alt="Карточка суммы">
+</p>
+<p align="center">
+  <img src="docs/screenshots/units.png" width="400" alt="Карточка единиц">
+  <img src="docs/screenshots/date.png" width="400" alt="Карточка даты">
 </p>
 
 ## Скачать и установить
@@ -121,5 +126,7 @@ xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -deriv
 # универсальный DMG для релиза → dist/ForceClickManager.dmg
 sh scripts/make_dmg.sh
 ```
+
+Скриншоты для README снимает само приложение: `open -a "/Applications/Force Click Manager.app" --args --demo-screenshots ~/shots --demo-language en`. Оно открывает примеры в TextEdit, вызывает каждую карточку и снимает её. Нужно разрешение «Запись экрана»; этот режим работает только при запуске с этим флагом.
 
 `scripts/install.sh` собирает приложение, подписывает его постоянным локальным сертификатом и ставит в «Программы». С такой подписью разрешение «Универсальный доступ» не сбрасывается после пересборки. Заметки разработчика и подробный журнал проверок — в [docs/DEVELOPMENT.ru.md](docs/DEVELOPMENT.ru.md).

@@ -67,8 +67,11 @@ enum Loc {
     }
 
     /// Локаль для чисел и дат: язык интерфейса + регион Mac («1 200,5» по-русски, «1,200.5» по-английски).
+    /// Только для съёмки скриншотов: регион для чисел и дат.
+    static var regionOverride: String?
+
     static var locale: Locale {
-        let region = Locale.current.region?.identifier
+        let region = regionOverride ?? Locale.current.region?.identifier
         let lang = code == "zh-Hans" ? "zh-Hans" : code
         return Locale(identifier: region.map { "\(lang)_\($0)" } ?? lang)
     }

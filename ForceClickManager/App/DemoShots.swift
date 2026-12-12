@@ -16,13 +16,14 @@ final class DemoShots {
         let wait: Double
     }
 
+    // Порядок строк важен: высоким карточкам (ссылка, карта) нужно место под строкой.
     private let samples: [Sample] = [
-        Sample(name: "answer", line: "Serendipity is my favorite English word.", word: "Serendipity", wait: 12),
+        Sample(name: "link", line: "Read more: https://www.swift.org/about/", word: "swift", wait: 7),
         Sample(name: "address", line: "Our new office: 1 Infinite Loop, Cupertino, CA 95014", word: "Infinite", wait: 5),
+        Sample(name: "answer", line: "Serendipity is my favorite English word.", word: "Serendipity", wait: 12),
         Sample(name: "currency", line: "The jacket is $149 today, shipping included.", word: "149", wait: 5),
         Sample(name: "units", line: "Speed limit on this road: 65 mph", word: "mph", wait: 1.5),
         Sample(name: "date", line: "Launch party: December 24, 2026 at 7:30 PM", word: "December", wait: 1.5),
-        Sample(name: "link", line: "Release notes: https://www.apple.com/macos/", word: "apple", wait: 7),
     ]
 
     private let coordinator: InvocationCoordinator
@@ -66,18 +67,26 @@ final class DemoShots {
         Loc.override = language
         AppSettings.answerLanguageOverride = AnswerLanguage.name(forUI: language)
         CurrencyRates.homeOverride = language == "ru" ? "RUB" : "USD"
+        Loc.regionOverride = language == "ru" ? "RU" : "US"
 
         guard let textArea = await openSamples() else { note("ERROR: TextEdit не открылся"); finish(); return }
-        await sleep(1)
+        // Пробный снимок: macOS может спросить разрешение на съёмку — даём время нажать «Allow».
+        capture(CGRect(x: 0, y: 0, width: 10, height: 10), to: dir.appendingPathComponent("warmup.png"))
+        try? FileManager.default.removeItem(at: dir.appendingPathComponent("warmup.png"))
+        note("warmup: если появилось окно про запись экрана — нажмите Allow")
+        await sleep(12)
+        // Снимаем только внутри видимой области документа — без чужих окон вокруг.
+        let clip = visibleFrame(of: textArea)
 
         for s in samples {
-            guard let point = center(of: s.word, in: textArea) else { note("\(s.name): слово не найдено"); continue }
+            guard let point = center(of: s.word, inLine: s.line, in: textArea) else { note("\(s.name): слово не найдено"); continue }
             coordinator.invoke(source: .hotkey, at: point)
             await sleep(s.wait)
             guard let card = coordinator.cardFrame else { note("\(s.name): карточки нет"); continue }
             var rect = card
             for h in coordinator.highlightFrames { rect = rect.union(h) }
-            rect = rect.insetBy(dx: -70, dy: -50)
+            rect = rect.insetBy(dx: -60, dy: -40)
+            if let clip { rect = rect.intersection(clip) }
             capture(rect, to: dir.appendingPathComponent("\(s.name).png"))
             note("\(s.name): ok \(card)")
             coordinator.dismissCard()
@@ -91,6 +100,7 @@ final class DemoShots {
         Loc.override = nil
         AppSettings.answerLanguageOverride = nil
         CurrencyRates.homeOverride = nil
+        Loc.regionOverride = nil
         note("DONE")
         NSApp.terminate(nil)
     }
@@ -125,8 +135,8 @@ final class DemoShots {
             await sleep(0.3)
             if let win = windows(app).first(where: { (attr($0, kAXTitleAttribute) as? String)?.contains("demo") == true }) {
                 // Окно в удобное место и размер.
-                var pos = CGPoint(x: 120, y: 120)
-                var size = CGSize(width: 980, height: 560)
+                var pos = CGPoint(x: 60, y: 40)
+                var size = CGSize(width: 1180, height: 860)
                 if let p = AXValueCreate(.cgPoint, &pos) { AXUIElementSetAttributeValue(win, kAXPositionAttribute as CFString, p) }
                 if let v = AXValueCreate(.cgSize, &size) { AXUIElementSetAttributeValue(win, kAXSizeAttribute as CFString, v) }
                 await sleep(0.5)
@@ -163,10 +173,25 @@ final class DemoShots {
         return nil
     }
 
+    /// Видимая часть документа (область прокрутки вокруг текста) в координатах AppKit.
+    private func visibleFrame(of area: AXUIElement) -> CGRect? {
+        guard let parent = attr(area, kAXParentAttribute) else { return nil }
+        let el = parent as! AXUIElement
+        guard let p = attr(el, kAXPositionAttribute), let z = attr(el, kAXSizeAttribute) else { return nil }
+        var pos = CGPoint.zero, size = CGSize.zero
+        AXValueGetValue(p as! AXValue, .cgPoint, &pos)
+        AXValueGetValue(z as! AXValue, .cgSize, &size)
+        let h = NSScreen.screens.first?.frame.height ?? 0
+        return CGRect(x: pos.x, y: h - pos.y - size.height, width: size.width, height: size.height)
+    }
+
     /// Центр слова на экране в координатах AppKit.
-    private func center(of word: String, in area: AXUIElement) -> CGPoint? {
+    private func center(of word: String, inLine line: String, in area: AXUIElement) -> CGPoint? {
         guard let value = attr(area, kAXValueAttribute) as? String else { return nil }
-        let r = (value as NSString).range(of: word)
+        let ns = value as NSString
+        let lineRange = ns.range(of: line)
+        guard lineRange.location != NSNotFound else { return nil }
+        let r = ns.range(of: word, options: [], range: lineRange)
         guard r.location != NSNotFound else { return nil }
         var cf = CFRange(location: r.location, length: r.length)
         guard let rv = AXValueCreate(.cfRange, &cf) else { return nil }

@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/hero.png" width="860" alt="Address, currency, units and date cards">
+  <img src="docs/screenshots/hero.png" width="860" alt="Address card with a map and a link preview">
 </p>
 
 ## What it does
@@ -42,7 +42,12 @@ What the card shows depends on what is under your finger:
 Links, addresses, amounts, units and dates are recognized **on your Mac in milliseconds**, without any AI. The whole fragment is highlighted — even when it wraps onto the next line — and the card fades away as soon as you scroll, click elsewhere or switch apps.
 
 <p align="center">
-  <img src="docs/screenshots/answer.png" width="560" alt="AI answer card">
+  <img src="docs/screenshots/answer.png" width="400" alt="AI explanation card">
+  <img src="docs/screenshots/currency.png" width="400" alt="Currency card">
+</p>
+<p align="center">
+  <img src="docs/screenshots/units.png" width="400" alt="Units card">
+  <img src="docs/screenshots/date.png" width="400" alt="Date card">
 </p>
 
 ## Download and install
@@ -121,6 +126,8 @@ xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -deriv
 # universal DMG for a release → dist/ForceClickManager.dmg
 sh scripts/make_dmg.sh
 ```
+
+README screenshots are taken by the app itself: `open -a "/Applications/Force Click Manager.app" --args --demo-screenshots ~/shots --demo-language en` opens sample text in TextEdit, triggers each card and captures it (needs Screen Recording permission; this mode runs only when launched with that flag).
 
 `scripts/install.sh` builds, signs with a stable local certificate (so the Accessibility permission survives rebuilds) and installs to /Applications. Developer notes and the full test log (in Russian): [docs/DEVELOPMENT.ru.md](docs/DEVELOPMENT.ru.md).
 
