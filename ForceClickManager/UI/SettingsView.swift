@@ -79,6 +79,16 @@ struct ResultSettingsTab: View {
             Section("Что показывать после вызова") {
                 ResultModePicker()
             }
+            Section("Умные карточки") {
+                Toggle("Определять тип текста под пальцем", isOn: $settings.smartCards)
+                Text("Ссылка — мини-браузер, адрес — карта, сумма — в рублях по курсу ЦБ, «72°F» или «5 miles» — в привычных единицах, дата — «В Календарь», телефон и почта — позвонить или написать. Тип определяется на этом Mac мгновенно, без нейросети.")
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if settings.smartCards {
+                    Toggle("Предпросмотр ссылок (страница загружается без cookies и входа в аккаунты)", isOn: $settings.linkPreview)
+                    Toggle("Адреса на карте (адрес отправляется в Карты Apple)", isOn: $settings.mapPreview)
+                    Toggle("Пересчёт валют по курсу ЦБ (загружается курс, ваш текст не отправляется)", isOn: $settings.currencyOnline)
+                }
+            }
             Section("Запрос для Google") {
                 Picker("Шаблон", selection: Binding(
                     get: { SearchTemplatePreset.preset(for: settings.searchTemplate) },

@@ -16,6 +16,7 @@ final class CardModel: ObservableObject {
         case confirmSelection
         case permission
         case diagnostic(String)
+        case special
     }
 
     @Published var title = ""
@@ -23,12 +24,18 @@ final class CardModel: ObservableObject {
     @Published var state: State = .loading { didSet { QAReport.write("card.state: \(state)") } }
     @Published var canAct = false
     @Published var copied = false
+    /// Умная карточка по типу текста (ссылка, адрес, сумма…). nil — обычный ответ.
+    @Published var special: SmartCard?
+
+    var cardWidth: CGFloat { special?.width ?? 360 }
 
     var onAction: (CardAction) -> Void = { _ in }
 
-    func present(title: String, subtitle: String, state: State) {
+    func present(title: String, subtitle: String, state: State, special: SmartCard? = nil) {
+        if case .link(let old)? = self.special { Task { @MainActor in old.stop() } }
         self.title = title
         self.subtitle = subtitle
+        self.special = special
         self.state = state
         copied = false
         canAct = false
@@ -61,7 +68,7 @@ struct CardView: View {
             if model.canAct { actions }
         }
         .padding(14)
-        .frame(width: 360, alignment: .leading)
+        .frame(width: model.cardWidth, alignment: .leading)
     }
 
     @ViewBuilder private var content: some View {
@@ -111,6 +118,8 @@ struct CardView: View {
                 .font(.system(size: 12, design: .monospaced))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
+        case .special:
+            if let card = model.special { SmartCardView(card: card) }
         }
     }
 
@@ -207,7 +216,7 @@ final class CardController {
         let center = CGPoint(x: anchor.midX, y: anchor.midY)
         let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.main ?? NSScreen.screens.first
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
-        let frame = CardPlacement.frame(size: CGSize(width: 360, height: max(size.height, 40)), anchor: anchor, visible: visible)
+        let frame = CardPlacement.frame(size: CGSize(width: max(size.width, 200), height: max(size.height, 40)), anchor: anchor, visible: visible)
         panel.setFrame(frame, display: true)
         QAReport.write("card.frame: \(frame) visible: \(visible) anchor: \(anchor)")
     }
@@ -215,6 +224,7 @@ final class CardController {
     func close() {
         let wasVisible = isVisible
         panel?.orderOut(nil)
+        if case .link(let m)? = model.special { Task { @MainActor in m.stop() } }
         removeMonitors()
         if wasVisible { onClose?() }
     }

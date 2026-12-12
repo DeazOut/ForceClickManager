@@ -27,6 +27,10 @@ final class AppSettings: ObservableObject {
         static let paused = "paused"
         static let cloudConsent = "cloudConsentProviders"
         static let suppressLookUp = "suppressLookUp"
+        static let smartCards = "smartCards"
+        static let linkPreview = "linkPreview"
+        static let mapPreview = "mapPreview"
+        static let currencyOnline = "currencyOnline"
     }
 
     @Published var resultMode: ResultMode { didSet { d.set(resultMode.rawValue, forKey: K.resultMode) } }
@@ -48,6 +52,11 @@ final class AppSettings: ObservableObject {
     @Published var cloudConsent: [String] { didSet { d.set(cloudConsent, forKey: K.cloudConsent) } }
     /// Не пускать сильное нажатие в системный словарь (только для встроенного распознавания).
     @Published var suppressLookUp: Bool { didSet { d.set(suppressLookUp, forKey: K.suppressLookUp) } }
+    /// Умные карточки по типу текста: ссылка, адрес, сумма, единицы, дата, телефон, почта.
+    @Published var smartCards: Bool { didSet { d.set(smartCards, forKey: K.smartCards) } }
+    @Published var linkPreview: Bool { didSet { d.set(linkPreview, forKey: K.linkPreview) } }
+    @Published var mapPreview: Bool { didSet { d.set(mapPreview, forKey: K.mapPreview) } }
+    @Published var currencyOnline: Bool { didSet { d.set(currencyOnline, forKey: K.currencyOnline) } }
 
     static let defaultExcluded = [
         "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
@@ -73,6 +82,10 @@ final class AppSettings: ObservableObject {
         paused = d.bool(forKey: K.paused)
         cloudConsent = d.stringArray(forKey: K.cloudConsent) ?? []
         suppressLookUp = d.object(forKey: K.suppressLookUp) as? Bool ?? true
+        smartCards = d.object(forKey: K.smartCards) as? Bool ?? true
+        linkPreview = d.object(forKey: K.linkPreview) as? Bool ?? true
+        mapPreview = d.object(forKey: K.mapPreview) as? Bool ?? true
+        currencyOnline = d.object(forKey: K.currencyOnline) as? Bool ?? true
     }
 
     // MARK: - Перенос настроек со старого имени («Что это?», ru.chtoeto.app)

@@ -29,6 +29,12 @@ struct ExtractedText {
     let sentence: String?
     let app: AppInfo
     let method: String
+    /// Текст вокруг слова (строка, предложение или окно ±300 символов) и положение слова в нём, UTF-16.
+    /// Нужны, чтобы распознать «$49», «72°F» или адрес целиком, когда указатель стоит на одном слове.
+    var context: String? = nil
+    var rangeInContext: NSRange? = nil
+    /// Адрес ссылки, если указатель над ссылкой (AXLink → AXURL).
+    var linkURL: URL? = nil
 }
 
 enum ExtractionOutcome {
@@ -96,6 +102,51 @@ final class TextExtractor {
     }
 
     private func extractOnce(atAX point: CGPoint, excluded: Set<String>) -> ExtractionOutcome {
+        let result = extractCore(atAX: point, excluded: excluded)
+        guard let link = lastLink else { return result }
+        switch result {
+        case .text(var t):
+            t.linkURL = link.url
+            return .text(t)
+        case .nothing(_, let app?):
+            // Ссылка без читаемого текста (картинка, иконка) — всё равно показываем предпросмотр.
+            return .text(ExtractedText(text: link.title ?? link.url.host ?? link.url.absoluteString, kind: .word,
+                                       anchorAX: link.frame, sentence: nil, app: app, method: "ссылка", linkURL: link.url))
+        default:
+            return result
+        }
+    }
+
+    private var lastLink: (url: URL, title: String?, frame: CGRect?)?
+
+    /// Ссылка под указателем: поднимаемся по родителям до AXLink и берём её AXURL.
+    private func link(from el: AXUIElement) -> (url: URL, title: String?, frame: CGRect?)? {
+        var cur: AXUIElement? = el
+        for _ in 0..<6 {
+            guard let c = cur else { return nil }
+            if (attr(c, "AXRole") as? String) == "AXLink", let raw = attr(c, "AXURL") {
+                let url: URL?
+                if CFGetTypeID(raw) == CFURLGetTypeID() { url = (raw as! CFURL) as URL }
+                else if let s = raw as? String { url = URL(string: s) }
+                else { url = nil }
+                guard let url else { return nil }
+                let title = (attr(c, "AXTitle") as? String) ?? (attr(c, "AXDescription") as? String)
+                var frame: CGRect?
+                if let p = attr(c, "AXPosition"), let sz = attr(c, "AXSize") {
+                    var pt = CGPoint.zero, size = CGSize.zero
+                    if AXValueGetValue(p as! AXValue, .cgPoint, &pt), AXValueGetValue(sz as! AXValue, .cgSize, &size) {
+                        frame = CGRect(origin: pt, size: size)
+                    }
+                }
+                return (url, title?.isEmpty == false ? title : nil, frame)
+            }
+            cur = parent(c)
+        }
+        return nil
+    }
+
+    private func extractCore(atAX point: CGPoint, excluded: Set<String>) -> ExtractionOutcome {
+        lastLink = nil
         lastDebug = ""
         guard AXIsProcessTrusted() else { return .noPermission }
 
@@ -110,6 +161,7 @@ final class TextExtractor {
         let app = AppInfo(pid: pid)
         if let b = app.bundleID, excluded.contains(b) { return .excluded(app) }
         if isSecure(element) { return .secureField(app) }
+        lastLink = link(from: element)
         if QAReport.path != nil { lastDebug = "\(app.bundleID ?? "?") " + debugDescription(element) }
 
         var paramNames: CFArray?
@@ -198,7 +250,7 @@ final class TextExtractor {
             text: match.text, kind: .word,
             anchorAX: bounds(el, global),
             sentence: SentenceFinder.sentence(in: text, containing: match.range),
-            app: app, method: "AXRangeForPosition"))
+            app: app, method: "AXRangeForPosition", context: text, rangeInContext: match.range))
     }
 
     // MARK: - Веб-содержимое: WebKit (Safari, Почта) и Chromium/Electron (Chrome, Claude, VS Code)
@@ -269,7 +321,7 @@ final class TextExtractor {
                     text: match.text, kind: .word,
                     anchorAX: wordBounds(host: host, marker: marker, offset: offset, match: match, in: text),
                     sentence: SentenceFinder.sentence(in: text, containing: match.range),
-                    app: app, method: "текстовые маркеры: \(label)"))
+                    app: app, method: "текстовые маркеры: \(label)", context: text, rangeInContext: match.range))
             }
         }
 
@@ -284,7 +336,7 @@ final class TextExtractor {
                 return .text(ExtractedText(
                     text: match.text, kind: .word, anchorAX: nil,
                     sentence: SentenceFinder.sentence(in: text, containing: match.range),
-                    app: app, method: "WebKit: \(unit)"))
+                    app: app, method: "WebKit: \(unit)", context: text, rangeInContext: match.range))
             }
         }
         QAReport.write("markers: слово не найдено ни в одной единице текста")
@@ -313,7 +365,7 @@ final class TextExtractor {
             text: match.text, kind: .word,
             anchorAX: bounds(el, CFRange(location: match.range.location, length: match.range.length)),
             sentence: SentenceFinder.sentence(in: value, containing: match.range),
-            app: app, method: "AXBoundsForRange (перебор слов)"))
+            app: app, method: "AXBoundsForRange (перебор слов)", context: value, rangeInContext: match.range))
     }
 
     /// Границы слова в веб-содержимом: от маркера под указателем шагаем назад к началу слова

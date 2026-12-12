@@ -51,6 +51,9 @@ final class ForceClickMonitor {
     var onPressureEvent: ((Int, pid_t) -> Void)?
     /// Читается в потоке перехватчика; меняется из основного потока.
     var suppressSystemLookUp = true
+    /// Сильное нажатие пришлось на ссылку: отпускание кнопки уводим за пределы экрана,
+    /// чтобы браузер не перешёл по ссылке, пока открыт предпросмотр.
+    var cancelNextClick = false
 
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
@@ -132,6 +135,11 @@ final class ForceClickMonitor {
             return true
         case CGEventType.leftMouseUp.rawValue:
             detector.mouseUp()
+            if cancelNextClick {
+                cancelNextClick = false
+                let age = (NSEvent(cgEvent: event)?.timestamp ?? 0) - lastDeepPress
+                if age >= 0 && age < 5 { event.location = CGPoint(x: -30_000, y: -30_000) }
+            }
             return true
         default:
             break

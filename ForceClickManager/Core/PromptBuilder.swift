@@ -1,7 +1,7 @@
 import Foundation
 
 enum AnswerTask: String, CaseIterable {
-    case auto, explain, translate, example
+    case auto, explain, translate, example, summary
 
     var title: String {
         switch self {
@@ -9,6 +9,7 @@ enum AnswerTask: String, CaseIterable {
         case .explain: return "Объяснить"
         case .translate: return "Перевести"
         case .example: return "Дать пример"
+        case .summary: return "Кратко"
         }
     }
 }
@@ -23,6 +24,7 @@ struct ChatMessage: Equatable, Codable {
 enum PromptBuilder {
     static let maxTextLength = 1500
     static let maxContextLength = 300
+    static let maxPageLength = 3500
 
     static func systemPrompt(language: String) -> String {
         """
@@ -44,6 +46,8 @@ enum PromptBuilder {
             return "Переведи фрагмент на \(language). Если у слова несколько значений, дай основные; учитывай контекст, если он есть."
         case .example:
             return "Приведи один-два коротких примера употребления фрагмента. Если фрагмент на другом языке, добавь перевод примеров на \(language)."
+        case .summary:
+            return "Это текст веб-страницы. Скажи, что это за страница и что в ней главное, в 2–3 коротких предложениях."
         }
     }
 
@@ -58,7 +62,8 @@ enum PromptBuilder {
 
     static func messages(task: AnswerTask, text: String, context: String?, language: String) -> [ChatMessage] {
         var quote = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if quote.count > maxTextLength { quote = String(quote.prefix(maxTextLength)) + "…" }
+        let limit = task == .summary ? maxPageLength : maxTextLength
+        if quote.count > limit { quote = String(quote.prefix(limit)) + "…" }
 
         var user = "Задача: \(taskInstruction(task, language: language))\n\n<quote>\n\(sanitize(quote))\n</quote>"
         if var ctx = context?.trimmingCharacters(in: .whitespacesAndNewlines), !ctx.isEmpty {

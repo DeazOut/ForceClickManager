@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyManager.shared.register(settings.shortcut)
 
         forceMonitor.onForceClick = { [weak self] in self?.coordinator.invoke(source: .forceClick) }
+        coordinator.onLinkCard = { [weak self] in self?.forceMonitor.cancelNextClick = true }
         forceMonitor.onPressureEvent = { [weak self] stage, targetPID in
             guard let self, self.diag.isTesting, targetPID != getpid() else { return }
             self.diag.pressureEvents += 1
