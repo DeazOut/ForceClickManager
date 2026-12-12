@@ -82,6 +82,16 @@ final class ProviderTests: XCTestCase {
         XCTAssertEqual(ProviderID.openai.defaultModel, "gpt-6-luna")
     }
 
+    func testCloudNeedsNoKeyAndHasStableDevice() {
+        XCTAssertEqual(ProviderID.cloud.kind, .cloud)
+        XCTAssertFalse(ProviderID.cloud.needsKey)
+        XCTAssertTrue(ProviderID.cloud.isCloud)
+        XCTAssertTrue(CloudConfig.endpoint.hasPrefix("https://"))
+        let id = CloudClient.deviceID
+        XCTAssertEqual(id, CloudClient.deviceID)
+        XCTAssertGreaterThanOrEqual(id.count, 16)
+    }
+
     func testDictionaryRejectsPhrases() async {
         do {
             _ = try await DictionaryClient().answer(task: .auto, text: "this is a long sentence with many words", context: nil, language: "русский")

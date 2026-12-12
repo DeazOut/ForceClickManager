@@ -206,7 +206,7 @@ struct ProviderSection: View {
             }
             Text(L("Запросы идут только на 127.0.0.1 и никогда не переключаются на облако. Модели не скачиваются автоматически."))
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        case .dictionary:
+        case .dictionary, .cloud:
             EmptyView()
         }
 

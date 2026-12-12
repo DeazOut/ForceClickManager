@@ -23,6 +23,9 @@ enum AnswerError: LocalizedError, Equatable {
     case ollamaModelNotChosen
     case dictionaryTooLong
     case dictionaryNotFound
+    case cloudDailyLimit(Int)
+    case cloudTooFast
+    case cloudServiceLimit
 
     var errorDescription: String? {
         switch self {
@@ -54,12 +57,18 @@ enum AnswerError: LocalizedError, Equatable {
             return L("Словарь macOS понимает только отдельные слова. Для фраз выберите нейросеть в настройках.")
         case .dictionaryNotFound:
             return L("Слова нет во включённых словарях macOS. Включите нужные словари в приложении «Словарь» или выберите нейросеть.")
+        case .cloudDailyLimit(let n):
+            return LF("Бесплатные ответы на сегодня закончились (%@ в день). Завтра лимит обновится — или выберите другой источник в «Настройки → Ответ».", n)
+        case .cloudTooFast:
+            return L("Слишком много запросов подряд. Подождите минуту.")
+        case .cloudServiceLimit:
+            return L("Бесплатный сервер на сегодня перегружен. Попробуйте позже или выберите другой источник в «Настройки → Ответ».")
         }
     }
 
     var canRetry: Bool {
         switch self {
-        case .dictionaryTooLong, .dictionaryNotFound, .missingKey, .noConsent, .ollamaModelNotChosen, .badURL: return false
+        case .dictionaryTooLong, .dictionaryNotFound, .missingKey, .noConsent, .ollamaModelNotChosen, .badURL, .cloudDailyLimit: return false
         default: return true
         }
     }
@@ -102,6 +111,61 @@ enum HTTP {
         if let m = obj["error"] as? String { return String(m.prefix(160)) }
         if let m = obj["message"] as? String { return String(m.prefix(160)) }
         return nil
+    }
+}
+
+// MARK: - Force Click Cloud
+
+/// Наш сервер на Cloudflare Workers: промпт собирается на сервере, ключи не нужны.
+/// Отправляются задача, слово, предложение вокруг, язык ответа и анонимный номер устройства (для дневного лимита).
+struct CloudClient: AnswerProvider {
+    let endpoint: String
+    var timeout: TimeInterval = 20
+
+    /// Случайный номер этой установки — только для подсчёта дневного лимита на сервере.
+    static var deviceID: String {
+        let key = "cloudDeviceID"
+        if let id = UserDefaults.standard.string(forKey: key), !id.isEmpty { return id }
+        let id = UUID().uuidString
+        UserDefaults.standard.set(id, forKey: key)
+        return id
+    }
+
+    func answer(task: AnswerTask, text: String, context: String?, language: String) async throws -> String {
+        var base = endpoint
+        while base.hasSuffix("/") { base.removeLast() }
+        guard let url = URL(string: base + "/v1/answer"), url.scheme == "https" else { throw AnswerError.badURL }
+        var req = URLRequest(url: url)
+        req.httpMethod = "POST"
+        req.timeoutInterval = timeout
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue(Self.deviceID, forHTTPHeaderField: "X-FCM-Device")
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+        req.setValue(version, forHTTPHeaderField: "X-FCM-Version")
+        let body: [String: Any] = [
+            "task": task.rawValue,
+            "text": String(text.prefix(task == .summary ? 3500 : 500)),
+            "context": String((context ?? "").prefix(800)),
+            "language": language,
+        ]
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
+        let (data, http) = try await HTTP.send(req, session: HTTP.session(timeout: timeout))
+        let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        switch http.statusCode {
+        case 200:
+            guard let a = (obj?["answer"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !a.isEmpty else {
+                throw AnswerError.empty
+            }
+            return a
+        case 429:
+            switch obj?["error"] as? String {
+            case "too_fast": throw AnswerError.cloudTooFast
+            case "service_limit": throw AnswerError.cloudServiceLimit
+            default: throw AnswerError.cloudDailyLimit((obj?["limit"] as? Int) ?? CloudConfig.dailyLimit)
+            }
+        default:
+            throw AnswerError.http(http.statusCode, HTTP.errorMessage(from: data))
+        }
     }
 }
 
@@ -264,6 +328,8 @@ enum AnswerProviderFactory {
         let p = settings.provider
         guard settings.hasConsent(p) else { throw AnswerError.noConsent(p.shortTitle) }
         switch p.kind {
+        case .cloud:
+            return CloudClient(endpoint: CloudConfig.endpoint)
         case .dictionary:
             return DictionaryClient()
         case .ollama:

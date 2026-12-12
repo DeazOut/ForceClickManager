@@ -156,8 +156,10 @@ struct OnboardingView: View {
                     VStack(alignment: .leading, spacing: 8) { ProviderSection(compact: true) }
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                Text(L("Совет: бесплатная нейросеть GLM-4.7-Flash от Z.ai отвечает лучше словаря. Зарегистрируйтесь на z.ai, создайте ключ и вставьте его сюда."))
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                if settings.provider == .dictionary {
+                    Text(L("Совет: «Force Click Cloud» отвечает на любые слова и фразы на любом языке — бесплатно и без настройки."))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             Picker(L("Язык ответа"), selection: $settings.answerLanguage) {
                 ForEach(AnswerLanguage.options(including: settings.answerLanguage), id: \.self) { Text(AnswerLanguage.title($0)).tag($0) }

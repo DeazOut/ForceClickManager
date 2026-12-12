@@ -1,0 +1,27 @@
+{
+  // Force Click Cloud — сервер ответов для Force Click Manager.
+  // Развернуть: npx wrangler login && npx wrangler deploy
+  "name": "force-click-cloud",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  // Модели Workers AI — без внешних ключей. Бесплатно 10 000 «нейронов» в сутки.
+  "ai": { "binding": "AI" },
+  // Счётчики запросов по устройствам и IP (Durable Objects на SQLite есть в бесплатном тарифе).
+  "durable_objects": {
+    "bindings": [{ "name": "QUOTA", "class_name": "Quota" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
+  "vars": {
+    // Модели по порядку: если первая не ответила — пробуем следующую.
+    "MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/meta/llama-3.2-3b-instruct",
+    "DEVICE_DAILY": "100",
+    "IP_DAILY": "400",
+    "PER_MINUTE": "15",
+    "TIMEOUT_MS": "15000"
+    // Запасной провайдер, когда бесплатные нейроны закончились (необязательно):
+    // "FALLBACK_URL": "https://api.deepseek.com/v1", "FALLBACK_MODEL": "deepseek-chat"
+    // и секрет: npx wrangler secret put FALLBACK_KEY
+  },
+  "observability": { "enabled": false }
+}

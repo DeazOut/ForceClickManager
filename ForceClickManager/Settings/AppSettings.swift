@@ -94,7 +94,8 @@ final class AppSettings: ObservableObject {
         answerLanguage = d.string(forKey: K.language) ?? AnswerLanguage.auto
         uiLanguage = d.string(forKey: Loc.defaultsKey) ?? UILanguage.system.rawValue
         autoUpdate = d.object(forKey: "autoUpdate") as? Bool ?? true
-        provider = ProviderID(rawValue: d.string(forKey: K.provider) ?? "") ?? .dictionary
+        // Новым пользователям — Force Click Cloud: работает сразу, без ключей и установки.
+        provider = ProviderID(rawValue: d.string(forKey: K.provider) ?? "") ?? .cloud
         models = d.dictionary(forKey: K.models) as? [String: String] ?? [:]
         baseURLs = d.dictionary(forKey: K.baseURLs) as? [String: String] ?? [:]
         let port = d.integer(forKey: K.ollamaPort)
@@ -145,7 +146,8 @@ final class AppSettings: ObservableObject {
 
     func setBaseURL(_ u: String, for p: ProviderID) { baseURLs[p.rawValue] = u }
 
-    func hasConsent(_ p: ProviderID) -> Bool { !p.isCloud || cloudConsent.contains(p.rawValue) }
+    /// Force Click Cloud — собственный сервер приложения; куда уходит текст, показано в мастере и настройках.
+    func hasConsent(_ p: ProviderID) -> Bool { p == .cloud || !p.isCloud || cloudConsent.contains(p.rawValue) }
 
     func grantConsent(_ p: ProviderID) {
         if !cloudConsent.contains(p.rawValue) { cloudConsent.append(p.rawValue) }

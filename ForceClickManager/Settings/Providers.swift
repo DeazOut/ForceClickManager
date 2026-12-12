@@ -1,6 +1,15 @@
 import Foundation
 
+/// Force Click Cloud — наш сервер на Cloudflare Workers (папка server/ в репозитории).
+enum CloudConfig {
+    /// Адрес сервера после `npx wrangler deploy`. Меняется только с выпуском новой версии приложения.
+    static let endpoint = "https://force-click-cloud.deazout.workers.dev"
+    /// Должен совпадать с DEVICE_DAILY в server/wrangler.jsonc.
+    static let dailyLimit = 100
+}
+
 enum ProviderKind {
+    case cloud
     case dictionary
     case openAICompatible
     case ollama
@@ -8,6 +17,7 @@ enum ProviderKind {
 
 /// Куда уходит текст в режиме «Показать ответ рядом».
 enum ProviderID: String, CaseIterable, Identifiable, Codable {
+    case cloud
     case dictionary
     case zai
     case openrouter
@@ -19,6 +29,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var kind: ProviderKind {
         switch self {
+        case .cloud: return .cloud
         case .dictionary: return .dictionary
         case .ollama: return .ollama
         default: return .openAICompatible
@@ -27,6 +38,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
+        case .cloud: return L("Force Click Cloud — бесплатно, без настройки")
         case .dictionary: return L("Словарь macOS (офлайн)")
         case .zai: return L("GLM-4.7-Flash от Z.ai — бесплатно")
         case .openrouter: return L("OpenRouter — бесплатные модели")
@@ -38,6 +50,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var shortTitle: String {
         switch self {
+        case .cloud: return "Force Click Cloud"
         case .dictionary: return L("Словарь macOS")
         case .zai: return "Z.ai"
         case .openrouter: return "OpenRouter"
@@ -58,7 +71,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
         switch self {
         case .zai, .openrouter, .openai: return true
         case .custom: return false // ключ необязателен
-        case .dictionary, .ollama: return false
+        case .cloud, .dictionary, .ollama: return false
         }
     }
 
@@ -68,6 +81,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
         case .openrouter: return "https://openrouter.ai/api/v1"
         case .openai: return "https://api.openai.com/v1"
         case .custom: return "https://api.deepseek.com/v1"
+        case .cloud: return CloudConfig.endpoint
         case .dictionary, .ollama: return ""
         }
     }
@@ -80,7 +94,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
         case .openai: return "gpt-6-luna"
         case .custom: return "deepseek-chat"
         case .ollama: return ""
-        case .dictionary: return ""
+        case .cloud, .dictionary: return ""
         }
     }
 
@@ -105,6 +119,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var costNote: String {
         switch self {
+        case .cloud: return LF("Бесплатно и сразу — без ключей и установки. Ответы даёт сервер Force Click Manager; до %@ ответов в день на одном Mac.", CloudConfig.dailyLimit)
         case .dictionary: return L("Бесплатно, без интернета. Работает для отдельных слов и использует словари, включённые в приложении «Словарь».")
         case .zai: return L("Бесплатная модель китайской компании Zhipu AI. Нужен бесплатный ключ с сайта z.ai. Ограничение — один запрос одновременно.")
         case .openrouter: return L("Бесплатные модели через OpenRouter (около 50 запросов в день на бесплатном аккаунте). Нужен бесплатный ключ.")
@@ -117,6 +132,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
     /// Строка «куда уйдёт текст» для настроек и карточки.
     func destination(baseURL: String) -> String {
         switch self {
+        case .cloud: return L("Слово и предложение вокруг отправляются на сервер Force Click Manager (Cloudflare Workers AI). Тексты не сохраняются.")
         case .dictionary: return L("Текст никуда не отправляется — используется словарь на этом Mac.")
         case .ollama: return L("Текст остаётся на этом Mac (Ollama, 127.0.0.1).")
         case .zai: return L("Текст отправляется в Z.ai (Zhipu AI) — api.z.ai.")
