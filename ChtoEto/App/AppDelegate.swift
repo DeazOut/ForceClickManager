@@ -38,6 +38,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
     }
 
     private func show(_ existing: NSWindow?, title: String, content: () -> AnyView) -> NSWindow {
+        // Пока открыто окно, приложение — обычная программа: есть в Dock и в ⌘Tab, работает меню «Правка».
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         if let w = existing {
             w.makeKeyAndOrderFront(nil)
@@ -59,6 +61,11 @@ final class WindowManager: NSObject, NSWindowDelegate {
             // Режим проверки живёт только пока открыт экран проверки.
             DiagnosticsLog.shared.isTesting = false
         }
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            let open = [self.settingsWindow, self.testWindow, self.onboardingWindow].contains { $0?.isVisible == true }
+            if !open { NSApp.setActivationPolicy(.accessory) }
+        }
     }
 }
 
@@ -74,6 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var permissionTimer: Timer?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
         setupStatusItem()
         QAReport.write("launch trusted=\(AXIsProcessTrusted()) activation=\(settings.activation.rawValue) mode=\(settings.resultMode.rawValue)")
 
@@ -137,6 +145,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             diag.forceMonitorRunning = forceMonitor.isRunning
             QAReport.write("forceMonitor running=\(forceMonitor.isRunning)")
         }
+    }
+
+    // MARK: - Главное меню (нужно для ⌘V, ⌘C, ⌘A в полях ввода)
+
+    private func setupMainMenu() {
+        let main = NSMenu()
+
+        let appItem = NSMenuItem()
+        let appMenu = NSMenu(title: "Что это?")
+        appMenu.addItem(item("Настройки…", #selector(openSettings), key: ","))
+        appMenu.addItem(.separator())
+        appMenu.addItem(NSMenuItem(title: "Скрыть «Что это?»", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(.separator())
+        appMenu.addItem(item("Выйти", #selector(quit), key: "q"))
+        appItem.submenu = appMenu
+        main.addItem(appItem)
+
+        let editItem = NSMenuItem()
+        let edit = NSMenu(title: "Правка")
+        edit.addItem(NSMenuItem(title: "Отменить", action: Selector(("undo:")), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: "Повторить", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        edit.addItem(redo)
+        edit.addItem(.separator())
+        edit.addItem(NSMenuItem(title: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        edit.addItem(NSMenuItem(title: "Скопировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        edit.addItem(NSMenuItem(title: "Выбрать все", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        editItem.submenu = edit
+        main.addItem(editItem)
+
+        let windowItem = NSMenuItem()
+        let windowMenu = NSMenu(title: "Окно")
+        windowMenu.addItem(NSMenuItem(title: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        windowMenu.addItem(NSMenuItem(title: "Свернуть", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        windowItem.submenu = windowMenu
+        main.addItem(windowItem)
+
+        NSApp.mainMenu = main
+        NSApp.windowsMenu = windowMenu
     }
 
     // MARK: - Строка меню

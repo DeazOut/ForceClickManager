@@ -175,6 +175,13 @@ struct ProviderSection: View {
             }
             HStack {
                 SecureField(p.needsKey ? "API-ключ" : "API-ключ (если нужен)", text: $keyText)
+                Button("Вставить") {
+                    // Читаем буфер обмена только по нажатию этой кнопки.
+                    if let v = NSPasteboard.general.string(forType: .string) {
+                        keyText = v.trimmingCharacters(in: .whitespacesAndNewlines)
+                    }
+                }
+                .help("Вставить ключ из буфера обмена")
                 Button("Сохранить") {
                     keySaved = KeychainStore.setKey(keyText, for: p) && !keyText.isEmpty
                     status = keySaved ? "Ключ сохранён в Keychain." : "Ключ удалён."
