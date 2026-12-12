@@ -27,23 +27,23 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var title: String {
         switch self {
-        case .dictionary: return "Словарь macOS (офлайн)"
-        case .zai: return "GLM-4.7-Flash от Z.ai — бесплатно"
-        case .openrouter: return "OpenRouter — бесплатные модели"
-        case .ollama: return "Ollama — локально на этом Mac"
-        case .openai: return "OpenAI — платно, по ключу"
-        case .custom: return "Другой OpenAI-совместимый сервис"
+        case .dictionary: return L("Словарь macOS (офлайн)")
+        case .zai: return L("GLM-4.7-Flash от Z.ai — бесплатно")
+        case .openrouter: return L("OpenRouter — бесплатные модели")
+        case .ollama: return L("Ollama — локально на этом Mac")
+        case .openai: return L("OpenAI — платно, по ключу")
+        case .custom: return L("Другой OpenAI-совместимый сервис")
         }
     }
 
     var shortTitle: String {
         switch self {
-        case .dictionary: return "Словарь macOS"
+        case .dictionary: return L("Словарь macOS")
         case .zai: return "Z.ai"
         case .openrouter: return "OpenRouter"
         case .ollama: return "Ollama"
         case .openai: return "OpenAI"
-        case .custom: return "Свой сервис"
+        case .custom: return L("Свой сервис")
         }
     }
 
@@ -105,26 +105,26 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var costNote: String {
         switch self {
-        case .dictionary: return "Бесплатно, без интернета. Работает для отдельных слов и использует словари, включённые в приложении «Словарь»."
-        case .zai: return "Бесплатная модель китайской компании Zhipu AI. Нужен бесплатный ключ с сайта z.ai. Ограничение — один запрос одновременно."
-        case .openrouter: return "Бесплатные модели через OpenRouter (около 50 запросов в день на бесплатном аккаунте). Нужен бесплатный ключ."
-        case .ollama: return "Бесплатно и полностью локально. Нужно установить Ollama и скачать модель, например: ollama pull qwen3:4b"
-        case .openai: return "Платно: оплата за каждый запрос по тарифам OpenAI. Нужен ключ с привязанной оплатой."
-        case .custom: return "Любой сервис с OpenAI-совместимым API (DeepSeek, Groq, LM Studio и др.)."
+        case .dictionary: return L("Бесплатно, без интернета. Работает для отдельных слов и использует словари, включённые в приложении «Словарь».")
+        case .zai: return L("Бесплатная модель китайской компании Zhipu AI. Нужен бесплатный ключ с сайта z.ai. Ограничение — один запрос одновременно.")
+        case .openrouter: return L("Бесплатные модели через OpenRouter (около 50 запросов в день на бесплатном аккаунте). Нужен бесплатный ключ.")
+        case .ollama: return L("Бесплатно и полностью локально. Нужно установить Ollama и скачать модель, например: ollama pull qwen3:4b")
+        case .openai: return L("Платно: оплата за каждый запрос по тарифам OpenAI. Нужен ключ с привязанной оплатой.")
+        case .custom: return L("Любой сервис с OpenAI-совместимым API (DeepSeek, Groq, LM Studio и др.).")
         }
     }
 
     /// Строка «куда уйдёт текст» для настроек и карточки.
     func destination(baseURL: String) -> String {
         switch self {
-        case .dictionary: return "Текст никуда не отправляется — используется словарь на этом Mac."
-        case .ollama: return "Текст остаётся на этом Mac (Ollama, 127.0.0.1)."
-        case .zai: return "Текст отправляется в Z.ai (Zhipu AI) — api.z.ai."
-        case .openrouter: return "Текст отправляется в OpenRouter и бесплатному провайдеру модели — они могут использовать запросы для обучения."
-        case .openai: return "Текст отправляется в OpenAI — api.openai.com."
+        case .dictionary: return L("Текст никуда не отправляется — используется словарь на этом Mac.")
+        case .ollama: return L("Текст остаётся на этом Mac (Ollama, 127.0.0.1).")
+        case .zai: return L("Текст отправляется в Z.ai (Zhipu AI) — api.z.ai.")
+        case .openrouter: return L("Текст отправляется в OpenRouter и бесплатному провайдеру модели — они могут использовать запросы для обучения.")
+        case .openai: return L("Текст отправляется в OpenAI — api.openai.com.")
         case .custom:
             let host = URL(string: baseURL)?.host ?? baseURL
-            return "Текст отправляется на \(host.isEmpty ? "указанный сервер" : host)."
+            return LF("Текст отправляется на %@.", host.isEmpty ? L("указанный сервер") : host)
         }
     }
 
@@ -153,8 +153,8 @@ enum ResultMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .card: return "Показать ответ рядом"
-        case .google: return "Открыть Google"
+        case .card: return L("Показать ответ рядом")
+        case .google: return L("Открыть Google")
         }
     }
 }
@@ -168,9 +168,9 @@ enum ActivationMethod: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .forceClickBuiltIn: return "Сильное нажатие — встроенное (бесплатно, экспериментально)"
-        case .forceClickBTT: return "Сильное нажатие через BetterTouchTool"
-        case .hotkeyOnly: return "Только сочетание клавиш"
+        case .forceClickBuiltIn: return L("Сильное нажатие — встроенное (бесплатно, экспериментально)")
+        case .forceClickBTT: return L("Сильное нажатие через BetterTouchTool")
+        case .hotkeyOnly: return L("Только сочетание клавиш")
         }
     }
 
@@ -178,5 +178,40 @@ enum ActivationMethod: String, CaseIterable, Identifiable {
 }
 
 enum AnswerLanguage {
-    static let all = ["русский", "English", "українська", "беларуская", "қазақ тілі", "Deutsch", "Français", "Español", "中文"]
+    /// «Как интерфейс» — отвечать на языке интерфейса.
+    static let auto = "auto"
+    /// Названия языков на них самих: так их понимает и человек, и модель.
+    static let all = [
+        "English", "Русский", "Español", "Deutsch", "Français", "简体中文", "繁體中文", "日本語", "한국어",
+        "Português", "Italiano", "Türkçe", "Українська", "Беларуская", "Қазақ тілі", "Polski", "Nederlands",
+        "Svenska", "Čeština", "Ελληνικά", "עברית", "العربية", "فارسی", "हिन्दी", "Bahasa Indonesia", "Tiếng Việt", "ไทย",
+    ]
+
+    static func name(forUI code: String) -> String {
+        switch code {
+        case "ru": return "Русский"
+        case "es": return "Español"
+        case "de": return "Deutsch"
+        case "fr": return "Français"
+        case "zh-Hans": return "简体中文"
+        case "ja": return "日本語"
+        case "ko": return "한국어"
+        case "pt": return "Português"
+        case "it": return "Italiano"
+        case "tr": return "Türkçe"
+        default: return "English"
+        }
+    }
+
+    /// Пункт списка: «Как интерфейс (English)» или само название.
+    static func title(_ value: String) -> String {
+        value == auto ? LF("Как интерфейс (%@)", name(forUI: Loc.code)) : value
+    }
+
+    /// Сохранённое раньше значение («русский») может не совпадать с новым списком — показываем и его.
+    static func options(including current: String) -> [String] {
+        var list = [auto] + all
+        if !list.contains(current) { list.insert(current, at: 1) }
+        return list
+    }
 }

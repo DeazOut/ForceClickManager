@@ -80,7 +80,7 @@ struct CardView: View {
         case .loading:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Ищу ответ…").foregroundStyle(.secondary)
+                Text(L("Ищу ответ…")).foregroundStyle(.secondary)
             }
         case .answer(let a):
             Text(a)
@@ -94,27 +94,27 @@ struct CardView: View {
                     .foregroundStyle(.orange)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack {
-                    if retry { Button("Повторить") { model.onAction(.retry) } }
-                    Button("Настройки…") { model.onAction(.openSettings) }
+                    if retry { Button(L("Повторить")) { model.onAction(.retry) } }
+                    Button(L("Настройки…")) { model.onAction(.openSettings) }
                 }.controlSize(.small)
             }
         case .info(let msg):
             Text(msg).font(.system(size: 13)).foregroundStyle(.secondary)
         case .confirmSelection:
             VStack(alignment: .leading, spacing: 8) {
-                Text("Не удалось определить слово под указателем. Приложение сообщает только выделенный текст — использовать его?")
+                Text(L("Не удалось определить слово под указателем. Приложение сообщает только выделенный текст — использовать его?"))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Использовать выделение") { model.onAction(.useSelection) }
+                Button(L("Использовать выделение")) { model.onAction(.useSelection) }
                     .controlSize(.small)
                     .keyboardShortcut(.defaultAction)
             }
         case .permission:
             VStack(alignment: .leading, spacing: 8) {
-                Text("Чтобы прочитать слово под указателем, Force Click Manager нужен доступ в «Конфиденциальность и безопасность → Универсальный доступ» (в macOS 27 — «Device Control and Data Access»). Приложение читает только текст в точке вызова и ничего не меняет.")
+                Text(L("Чтобы прочитать слово под указателем, Force Click Manager нужен доступ в «Конфиденциальность и безопасность → Универсальный доступ» (в macOS 27 — «Device Control and Data Access»). Приложение читает только текст в точке вызова и ничего не меняет."))
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                Button("Открыть системные настройки") { model.onAction(.openAccessibility) }
+                Button(L("Открыть системные настройки")) { model.onAction(.openAccessibility) }
                     .controlSize(.small)
             }
         case .diagnostic(let text):
@@ -130,14 +130,14 @@ struct CardView: View {
     private var actions: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Button("Объяснить") { model.onAction(.task(.explain)) }
-                Button("Перевести") { model.onAction(.task(.translate)) }
-                Button("Дать пример") { model.onAction(.task(.example)) }
+                Button(L("Объяснить")) { model.onAction(.task(.explain)) }
+                Button(L("Перевести")) { model.onAction(.task(.translate)) }
+                Button(L("Дать пример")) { model.onAction(.task(.example)) }
             }
             HStack(spacing: 6) {
-                Button(model.copied ? "Скопировано ✓" : "Копировать ответ") { model.onAction(.copy) }
+                Button(model.copied ? L("Скопировано ✓") : L("Копировать ответ")) { model.onAction(.copy) }
                     .disabled(!isAnswer)
-                Button("Открыть в Google") { model.onAction(.google) }
+                Button(L("Открыть в Google")) { model.onAction(.google) }
             }
         }
         .controlSize(.small)

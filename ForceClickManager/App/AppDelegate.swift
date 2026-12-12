@@ -23,17 +23,33 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var onboardingWindow: NSWindow?
 
     func showSettings() {
-        settingsWindow = show(settingsWindow, title: "Настройки Force Click Manager") { AnyView(SettingsView()) }
+        settingsWindow = show(settingsWindow, title: L("Настройки Force Click Manager")) { AnyView(SettingsView()) }
     }
 
     func showTest() {
         DiagnosticsLog.shared.isTesting = true
-        testWindow = show(testWindow, title: "Проверить жест") { AnyView(TestPanel()) }
+        testWindow = show(testWindow, title: L("Проверить жест")) { AnyView(TestPanel()) }
     }
 
     func showOnboarding() {
-        onboardingWindow = show(onboardingWindow, title: "Добро пожаловать в Force Click Manager") {
+        onboardingWindow = show(onboardingWindow, title: L("Добро пожаловать в Force Click Manager")) {
             AnyView(OnboardingView(onFinish: { [weak self] in self?.onboardingWindow?.close() }))
+        }
+    }
+
+    /// Язык интерфейса сменился: пересобираем содержимое открытых окон и их заголовки.
+    func relocalize() {
+        if let w = settingsWindow {
+            w.title = L("Настройки Force Click Manager")
+            w.contentViewController = NSHostingController(rootView: SettingsView())
+        }
+        if let w = testWindow {
+            w.title = L("Проверить жест")
+            w.contentViewController = NSHostingController(rootView: TestPanel())
+        }
+        if let w = onboardingWindow {
+            w.title = L("Добро пожаловать в Force Click Manager")
+            w.contentViewController = NSHostingController(rootView: OnboardingView(onFinish: { [weak self] in self?.onboardingWindow?.close() }))
         }
     }
 
@@ -155,32 +171,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "Force Click Manager")
-        appMenu.addItem(item("Настройки…", #selector(openSettings), key: ","))
+        appMenu.addItem(item(L("Настройки…"), #selector(openSettings), key: ","))
         appMenu.addItem(.separator())
-        appMenu.addItem(NSMenuItem(title: "Скрыть Force Click Manager", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
+        appMenu.addItem(NSMenuItem(title: L("Скрыть Force Click Manager"), action: #selector(NSApplication.hide(_:)), keyEquivalent: "h"))
         appMenu.addItem(.separator())
-        appMenu.addItem(item("Выйти", #selector(quit), key: "q"))
+        appMenu.addItem(item(L("Выйти"), #selector(quit), key: "q"))
         appItem.submenu = appMenu
         main.addItem(appItem)
 
         let editItem = NSMenuItem()
-        let edit = NSMenu(title: "Правка")
-        edit.addItem(NSMenuItem(title: "Отменить", action: Selector(("undo:")), keyEquivalent: "z"))
-        let redo = NSMenuItem(title: "Повторить", action: Selector(("redo:")), keyEquivalent: "z")
+        let edit = NSMenu(title: L("Правка"))
+        edit.addItem(NSMenuItem(title: L("Отменить"), action: Selector(("undo:")), keyEquivalent: "z"))
+        let redo = NSMenuItem(title: L("Повторить"), action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(redo)
         edit.addItem(.separator())
-        edit.addItem(NSMenuItem(title: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
-        edit.addItem(NSMenuItem(title: "Скопировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
-        edit.addItem(NSMenuItem(title: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
-        edit.addItem(NSMenuItem(title: "Выбрать все", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
+        edit.addItem(NSMenuItem(title: L("Вырезать"), action: #selector(NSText.cut(_:)), keyEquivalent: "x"))
+        edit.addItem(NSMenuItem(title: L("Скопировать"), action: #selector(NSText.copy(_:)), keyEquivalent: "c"))
+        edit.addItem(NSMenuItem(title: L("Вставить"), action: #selector(NSText.paste(_:)), keyEquivalent: "v"))
+        edit.addItem(NSMenuItem(title: L("Выбрать все"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a"))
         editItem.submenu = edit
         main.addItem(editItem)
 
         let windowItem = NSMenuItem()
-        let windowMenu = NSMenu(title: "Окно")
-        windowMenu.addItem(NSMenuItem(title: "Закрыть", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
-        windowMenu.addItem(NSMenuItem(title: "Свернуть", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
+        let windowMenu = NSMenu(title: L("Окно"))
+        windowMenu.addItem(NSMenuItem(title: L("Закрыть"), action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w"))
+        windowMenu.addItem(NSMenuItem(title: L("Свернуть"), action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m"))
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
 
@@ -192,19 +208,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+        buildStatusMenu()
+        // Смена языка интерфейса — переводим меню и открытые окна сразу.
+        NotificationCenter.default.addObserver(forName: .uiLanguageChanged, object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                self?.setupMainMenu()
+                self?.buildStatusMenu()
+                WindowManager.shared.relocalize()
+            }
+        }
+    }
+
+    private func buildStatusMenu() {
         let menu = NSMenu()
         let header = NSMenuItem(title: "Force Click Manager", action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
-        menu.addItem(item("Настройки…", #selector(openSettings), key: ","))
-        menu.addItem(item("Проверить жест…", #selector(openTest)))
-        menu.addItem(item("Первоначальная настройка…", #selector(openOnboarding)))
+        menu.addItem(item(L("Настройки…"), #selector(openSettings), key: ","))
+        menu.addItem(item(L("Проверить жест…"), #selector(openTest)))
+        menu.addItem(item(L("Первоначальная настройка…"), #selector(openOnboarding)))
         menu.addItem(.separator())
-        pauseItem = item("Приостановить", #selector(togglePause))
+        pauseItem = item(L("Приостановить"), #selector(togglePause))
         menu.addItem(pauseItem)
         menu.addItem(.separator())
-        menu.addItem(item("Выйти", #selector(quit), key: "q"))
+        menu.addItem(item(L("Выйти"), #selector(quit), key: "q"))
         statusItem.menu = menu
         updateStatusItem()
     }
@@ -220,7 +248,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let image = NSImage(systemSymbolName: name, accessibilityDescription: "Force Click Manager")
         image?.isTemplate = true
         statusItem?.button?.image = image
-        statusItem?.button?.toolTip = settings.paused ? "Force Click Manager приостановлено" : "Force Click Manager — \(settings.shortcut.displayString)"
+        statusItem?.button?.toolTip = settings.paused ? L("Force Click Manager приостановлено") : "Force Click Manager — \(settings.shortcut.displayString)"
         pauseItem?.state = settings.paused ? .on : .off
     }
 

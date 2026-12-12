@@ -7,3 +7,5 @@ build.log
 test.log
 install.log
 tools/
+dist/
+dmg.log

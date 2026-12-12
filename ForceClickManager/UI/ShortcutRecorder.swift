@@ -40,7 +40,7 @@ final class RecorderButton: NSButton {
         isRecording = true
         // Пока идёт запись, глобальное сочетание отключено, чтобы оно не сработало.
         HotkeyManager.shared.unregister()
-        title = "Нажмите сочетание… (Esc — отмена)"
+        title = L("Нажмите сочетание… (Esc — отмена)")
         window?.makeFirstResponder(self)
     }
 
@@ -63,7 +63,7 @@ final class RecorderButton: NSButton {
         let s = Shortcut(keyCode: UInt32(event.keyCode), modifiers: mods)
         guard s.hasRequiredModifier else {
             NSSound.beep()
-            title = "Нужен ⌘, ⌥ или ⌃ — попробуйте ещё раз"
+            title = L("Нужен ⌘, ⌥ или ⌃ — попробуйте ещё раз")
             return
         }
         shortcut = s

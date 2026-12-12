@@ -27,33 +27,33 @@ enum AnswerError: LocalizedError, Equatable {
     var errorDescription: String? {
         switch self {
         case .missingKey(let p):
-            return "Не указан API-ключ для \(p). Добавьте его в «Настройки → Ответ» или выберите другой источник."
+            return LF("Не указан API-ключ для %@. Добавьте его в «Настройки → Ответ» или выберите другой источник.", p)
         case .noConsent(let p):
-            return "Отправка текста в \(p) не включена. Выберите этот сервис в «Настройки → Ответ»."
+            return LF("Отправка текста в %@ не включена. Выберите этот сервис в «Настройки → Ответ».", p)
         case .http(let code, let msg):
             let detail = msg.map { ": \($0)" } ?? ""
             switch code {
-            case 401, 403: return "Ключ не принят (\(code))\(detail). Проверьте API-ключ в настройках."
-            case 404: return "Модель или адрес не найдены (404)\(detail). Проверьте название модели."
-            case 429: return "Слишком много запросов или исчерпан бесплатный лимит (429)\(detail). Подождите минуту или выберите другую модель."
-            case 500...599: return "Сервер провайдера сейчас недоступен (\(code)). Попробуйте позже."
-            default: return "Ошибка сервера (\(code))\(detail)."
+            case 401, 403: return LF("Ключ не принят (%@)%@. Проверьте API-ключ в настройках.", code, detail)
+            case 404: return LF("Модель или адрес не найдены (404)%@. Проверьте название модели.", detail)
+            case 429: return LF("Слишком много запросов или исчерпан бесплатный лимит (429)%@. Подождите минуту или выберите другую модель.", detail)
+            case 500...599: return LF("Сервер провайдера сейчас недоступен (%@). Попробуйте позже.", code)
+            default: return LF("Ошибка сервера (%@)%@.", code, detail)
             }
-        case .offline: return "Нет подключения к интернету."
-        case .timeout: return "Сервер не ответил вовремя."
-        case .network(let s): return "Сетевая ошибка: \(s)"
-        case .empty: return "Модель вернула пустой ответ."
-        case .badURL: return "Неверный адрес сервиса в настройках."
+        case .offline: return L("Нет подключения к интернету.")
+        case .timeout: return L("Сервер не ответил вовремя.")
+        case .network(let s): return LF("Сетевая ошибка: %@", s)
+        case .empty: return L("Модель вернула пустой ответ.")
+        case .badURL: return L("Неверный адрес сервиса в настройках.")
         case .ollamaNotRunning(let port):
-            return "Ollama не отвечает на 127.0.0.1:\(port). Запустите приложение Ollama или выполните в Терминале: ollama serve"
+            return LF("Ollama не отвечает на 127.0.0.1:%@. Запустите приложение Ollama или выполните в Терминале: ollama serve", port)
         case .ollamaNoModels:
-            return "В Ollama нет ни одной модели. Скачайте модель в Терминале, например: ollama pull qwen3:4b"
+            return L("В Ollama нет ни одной модели. Скачайте модель в Терминале, например: ollama pull qwen3:4b")
         case .ollamaModelNotChosen:
-            return "Не выбрана модель Ollama. Выберите её в «Настройки → Ответ»."
+            return L("Не выбрана модель Ollama. Выберите её в «Настройки → Ответ».")
         case .dictionaryTooLong:
-            return "Словарь macOS понимает только отдельные слова. Для фраз выберите нейросеть в настройках."
+            return L("Словарь macOS понимает только отдельные слова. Для фраз выберите нейросеть в настройках.")
         case .dictionaryNotFound:
-            return "Слова нет во включённых словарях macOS. Включите нужные словари в приложении «Словарь» или выберите нейросеть."
+            return L("Слова нет во включённых словарях macOS. Включите нужные словари в приложении «Словарь» или выберите нейросеть.")
         }
     }
 
@@ -84,7 +84,7 @@ enum HTTP {
     static func send(_ request: URLRequest, session: URLSession) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, resp) = try await session.data(for: request)
-            guard let http = resp as? HTTPURLResponse else { throw AnswerError.network("нет ответа") }
+            guard let http = resp as? HTTPURLResponse else { throw AnswerError.network(L("нет ответа")) }
             return (data, http)
         } catch let e as URLError {
             switch e.code {

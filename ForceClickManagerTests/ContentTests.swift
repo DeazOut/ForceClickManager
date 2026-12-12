@@ -1,6 +1,18 @@
 import XCTest
 
 final class ContentClassifierTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        Loc.override = "ru"
+        UnitsConverter.imperialOverride = false
+    }
+
+    override func tearDown() {
+        Loc.override = nil
+        UnitsConverter.imperialOverride = nil
+        super.tearDown()
+    }
+
     private func classify(_ word: String, in ctx: String) -> DetectedContent {
         let r = (ctx as NSString).range(of: word)
         return ContentClassifier.classify(text: word, context: ctx, range: r)
@@ -81,12 +93,12 @@ final class ContentClassifierTests: XCTestCase {
         let parsed = CurrencyRates.parse(Data(json.utf8))
         XCTAssertEqual(parsed?.date, "2026-12-12")
         XCTAssertEqual(parsed?.rates["JPY"], 0.6)
-        let usd = CurrencyRates.lines(amount: 49, currency: "USD", rates: parsed!.rates)
-        XCTAssertEqual(usd.count, 2) // ₽ и € (фунта и юаня в этих тестовых курсах нет)
+        let usd = CurrencyRates.lines(amount: 49, currency: "USD", rates: parsed!.rates, home: "RUB").map(plainSpaces)
+        XCTAssertEqual(usd.count, 3) // ₽, € и ¥ (фунта и юаня в этих тестовых курсах нет)
         XCTAssertTrue(usd[0].hasPrefix("49 $ ≈ "))
         XCTAssertTrue(usd[0].hasSuffix("₽"))
         XCTAssertTrue(["4434", "4435"].contains(usd[0].components(separatedBy: "≈")[1].filter(\.isNumber)))
-        XCTAssertEqual(CurrencyRates.lines(amount: 1000, currency: "RUB", rates: parsed!.rates).count, 2)
+        XCTAssertEqual(CurrencyRates.lines(amount: 1000, currency: "RUB", rates: parsed!.rates, home: "RUB").count, 3)
     }
 
     func testICS() {
@@ -172,11 +184,18 @@ final class ContentClassifierTests: XCTestCase {
 
     func testCurrencyToAllMajors() {
         let rates: [String: Double] = ["RUB": 1, "USD": 80, "EUR": 90, "GBP": 100, "CNY": 11]
-        let usd = CurrencyRates.lines(amount: 100, currency: "USD", rates: rates).map(plainSpaces)
-        XCTAssertEqual(usd, ["100 $ ≈ 8 000 ₽", "100 $ ≈ 88,9 €", "100 $ ≈ 80 £", "100 $ ≈ 727 CN¥"])
-        XCTAssertEqual(CurrencyRates.lines(amount: 1000, currency: "RUB", rates: rates).count, 4)
-        XCTAssertEqual(CurrencyRates.lines(amount: 10, currency: "KZT", rates: rates), [])
-        XCTAssertEqual(CurrencyRates.lines(amount: 10, currency: "KZT", rates: rates.merging(["KZT": 0.16]) { a, _ in a }).count, 5)
+        let usd = CurrencyRates.lines(amount: 100, currency: "USD", rates: rates, home: "RUB").map(plainSpaces)
+        XCTAssertEqual(usd.count, 4)
+        XCTAssertTrue(usd[0].hasSuffix("8 000 ₽"), "\(usd)")
+        XCTAssertTrue(usd[1].hasSuffix("88,9 €"), "\(usd)")
+        XCTAssertTrue(usd[2].hasSuffix("80 £"), "\(usd)")
+        XCTAssertTrue(usd[3].contains("727"), "\(usd)")
+        XCTAssertEqual(CurrencyRates.lines(amount: 1000, currency: "RUB", rates: rates, home: "RUB").count, 4)
+        XCTAssertEqual(CurrencyRates.lines(amount: 10, currency: "KZT", rates: rates, home: "RUB"), [])
+        XCTAssertEqual(CurrencyRates.lines(amount: 10, currency: "KZT", rates: rates.merging(["KZT": 0.16]) { a, _ in a }, home: "RUB").count, 5)
+        // Американцу первой — его валюта.
+        let eur = CurrencyRates.lines(amount: 10, currency: "EUR", rates: rates, home: "USD")
+        XCTAssertTrue(eur[0].contains("$"), "\(eur)")
     }
 
     func testRelativeDateWithoutTime() {
@@ -231,5 +250,78 @@ final class ContentClassifierTests: XCTestCase {
         let text = "Большой Саввинский переулок,\n16/14с7"
         let toks = LineGrouping.tokens(in: text, range: NSRange(location: 0, length: (text as NSString).length))
         XCTAssertEqual(toks.map { (text as NSString).substring(with: $0) }, ["Большой", "Саввинский", "переулок,", "16/14с7"])
+    }
+
+    // MARK: - Языки
+
+    func testLocalizationTableIsComplete() {
+        let ph = try! NSRegularExpression(pattern: "%(?:\\d\\$)?@")
+        func count(_ s: String) -> Int { ph.numberOfMatches(in: s, range: NSRange(location: 0, length: (s as NSString).length)) }
+        XCTAssertGreaterThan(LocTable.rows.count, 250)
+        for (key, row) in LocTable.rows {
+            XCTAssertEqual(row.count, Loc.order.count, key)
+            for t in row {
+                XCTAssertFalse(t.isEmpty, key)
+                XCTAssertEqual(count(t), count(key), "\(key) → \(t)")
+            }
+        }
+    }
+
+    func testLanguageSwitching() {
+        Loc.override = "en"
+        XCTAssertEqual(L("Настройки…"), "Settings…")
+        XCTAssertEqual(LF("Найдено моделей: %@", 3), "Models found: 3")
+        Loc.override = "ja"
+        XCTAssertEqual(L("Объяснить"), "説明")
+        Loc.override = "de"
+        XCTAssertEqual(L("строка, которой нет в таблице"), "строка, которой нет в таблице")
+        Loc.override = "ru"
+        XCTAssertEqual(L("Настройки…"), "Настройки…")
+        XCTAssertEqual(Loc.format("%2$@ — %1$@", ["a", "b"]), "b — a")
+        XCTAssertEqual(Loc.resolve(.system, preferred: ["pt-BR", "en"]), "pt")
+        XCTAssertEqual(Loc.resolve(.system, preferred: ["zh-Hant-TW"]), "zh-Hans")
+        XCTAssertEqual(Loc.resolve(.system, preferred: ["uk-UA"]), "ru")
+        XCTAssertEqual(Loc.resolve(.system, preferred: ["nl-NL", "fr-FR"]), "fr")
+        XCTAssertEqual(Loc.resolve(.system, preferred: ["nl-NL"]), "en")
+        XCTAssertEqual(Loc.resolve(.ko, preferred: ["en"]), "ko")
+    }
+
+    func testSearchTemplateSurvivesLanguageChange() {
+        Loc.override = "en"
+        let stored = SearchTemplatePreset.whatIs.template!
+        XCTAssertEqual(stored, "what is {text} in simple words")
+        Loc.override = "de"
+        XCTAssertEqual(SearchTemplatePreset.preset(for: stored), .whatIs)
+        XCTAssertEqual(SearchTemplatePreset.current(stored), "was ist {text} einfach erklärt")
+        XCTAssertEqual(SearchTemplatePreset.current("мой {text}"), "мой {text}")
+    }
+
+    func testUnitsInEnglishAndImperial() {
+        Loc.override = "en"
+        UnitsConverter.imperialOverride = true
+        // Десятичный разделитель — по региону Mac («6,21» в России, «6.21» в США), поэтому сравниваем без него.
+        let dot = { (s: String) in s.replacingOccurrences(of: ",", with: ".") }
+        let km = UnitsConverter.convert(value: 10, unit: "km").map(dot)
+        XCTAssertEqual(km.first, "10 km = 6.21 mi")
+        let kpa = UnitsConverter.convert(value: 360, unit: "kPa").map(dot)
+        XCTAssertEqual(kpa.first, "360 kPa = 52.2 psi")
+        XCTAssertTrue(kpa.contains("360 kPa = 3.6 bar"), "\(kpa)")
+        XCTAssertEqual(classify("3", in: "load 3 Meilen weit"), .plain) // немецкие «Meilen» не поддерживаем — и не путаем с метрами
+    }
+
+    func testOpenERRates() {
+        let json = #"{"result":"success","time_last_update_unix":1797033600,"base_code":"USD","rates":{"USD":1,"EUR":0.9,"RUB":80}}"#
+        let p = CurrencyRates.parseOpenER(Data(json.utf8))
+        XCTAssertEqual(p?.rates["USD"], 1)
+        XCTAssertEqual(p?.rates["RUB"] ?? 0, 1.0 / 80, accuracy: 1e-9)
+        XCTAssertEqual(p?.date, "2026-12-12")
+        XCTAssertNil(CurrencyRates.parseOpenER(Data(#"{"result":"error"}"#.utf8)))
+    }
+
+    func testMoreCurrencies() {
+        if case .money(let a, let c, _) = classify("5000", in: "costs ₩5000 here") { XCTAssertEqual(a, 5000); XCTAssertEqual(c, "KRW") } else { XCTFail("krw") }
+        if case .money(_, let c, _) = classify("300", in: "price 300 円 only") { XCTAssertEqual(c, "JPY") } else { XCTFail("jpy") }
+        if case .money(_, let c, _) = classify("20", in: "cuesta 20 dólares") { XCTAssertEqual(c, "USD") } else { XCTFail("dólares") }
+        if case .money(_, let c, _) = classify("99", in: "nur R$ 99 heute") { XCTAssertEqual(c, "BRL") } else { XCTFail("brl") }
     }
 }

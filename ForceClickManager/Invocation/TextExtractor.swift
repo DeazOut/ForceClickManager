@@ -9,7 +9,7 @@ struct AppInfo: Equatable {
     init(pid: pid_t) {
         self.pid = pid
         let app = NSRunningApplication(processIdentifier: pid)
-        name = app?.localizedName ?? "Приложение"
+        name = app?.localizedName ?? L("Приложение")
         bundleID = app?.bundleIdentifier
     }
 }
@@ -18,6 +18,8 @@ enum FragmentKind: String {
     case word = "слово под указателем"
     case selection = "выделение под указателем"
     case selectionUnverified = "выделение (положение не проверено)"
+
+    var title: String { L(rawValue) }
 }
 
 struct ExtractedText {
@@ -56,13 +58,13 @@ enum ExtractionOutcome {
 
     var summary: String {
         switch self {
-        case .text(let t): return "«\(t.text)» — \(t.kind.rawValue), \(t.app.name), способ: \(t.method)"
-        case .selectionUnverified(let t): return "Только выделение «\(t.text)» в \(t.app.name) — нужно подтвердить"
-        case .nothing(let r, let app): return "Текст не найден\(app.map { " в \($0.name)" } ?? ""): \(r)"
-        case .secureField(let a): return "Защищённое поле в \(a.name) — пропущено"
-        case .excluded(let a): return "\(a.name) в списке исключений — пропущено"
-        case .ownApp: return "Указатель над окном Force Click Manager — наведите на текст в другом приложении"
-        case .noPermission: return "Нет доступа к Accessibility"
+        case .text(let t): return LF("«%@» — %@, %@, способ: %@", t.text, t.kind.title, t.app.name, t.method)
+        case .selectionUnverified(let t): return LF("Только выделение «%@» в %@ — нужно подтвердить", t.text, t.app.name)
+        case .nothing(let r, let app): return app.map { LF("Текст не найден в %@: %@", $0.name, L(r)) } ?? LF("Текст не найден: %@", L(r))
+        case .secureField(let a): return LF("Защищённое поле в %@ — пропущено", a.name)
+        case .excluded(let a): return LF("%@ в списке исключений — пропущено", a.name)
+        case .ownApp: return L("Указатель над окном Force Click Manager — наведите на текст в другом приложении")
+        case .noPermission: return L("Нет доступа к Accessibility")
         }
     }
 }
@@ -118,7 +120,7 @@ final class TextExtractor {
         case .nothing(_, let app?):
             // Ссылка без читаемого текста (картинка, иконка) — всё равно показываем предпросмотр.
             return .text(ExtractedText(text: link.title ?? link.url.host ?? link.url.absoluteString, kind: .word,
-                                       anchorAX: link.frame, sentence: nil, app: app, method: "ссылка", linkURL: link.url))
+                                       anchorAX: link.frame, sentence: nil, app: app, method: L("ссылка"), linkURL: link.url))
         default:
             return result
         }
@@ -160,7 +162,7 @@ final class TextExtractor {
         var hit: AXUIElement?
         let err = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &hit)
         guard err == .success, let element = hit else {
-            return .nothing(reason: "Под указателем нет доступного элемента (код \(err.rawValue)).", app: nil)
+            return .nothing(reason: LF("Под указателем нет доступного элемента (код %@).", err.rawValue), app: nil)
         }
         var pid: pid_t = 0
         AXUIElementGetPid(element, &pid)
@@ -184,7 +186,7 @@ final class TextExtractor {
         if let sel = selectionInSameWindow(element: element, pid: pid, app: app) {
             return .selectionUnverified(sel)
         }
-        return .nothing(reason: "Приложение не сообщает текст в этом месте.", app: app)
+        return .nothing(reason: L("Приложение не сообщает текст в этом месте."), app: app)
     }
 
     private func debugDescription(_ el: AXUIElement) -> String {
@@ -233,7 +235,7 @@ final class TextExtractor {
         // Указатель правее конца строки: AXRangeForPosition возвращает ближайший символ — проверяем, что он под указателем.
         if let b = bounds(el, CFRange(location: idx, length: 1)), b.width > 0, b.height > 0,
            !b.insetBy(dx: -4, dy: -3).contains(point) {
-            return .nothing(reason: "Указатель не над словом.", app: app)
+            return .nothing(reason: L("Указатель не над словом."), app: app)
         }
 
         let total = attr(el, "AXNumberOfCharacters") as? Int
@@ -251,7 +253,7 @@ final class TextExtractor {
         guard let text = window else { return nil }
 
         guard let match = WordFinder.word(in: text, at: idx - windowStart) else {
-            return .nothing(reason: "Под указателем нет слова.", app: app)
+            return .nothing(reason: L("Под указателем нет слова."), app: app)
         }
         let global = CFRange(location: windowStart + match.range.location, length: match.range.length)
         return .text(ExtractedText(
@@ -294,7 +296,7 @@ final class TextExtractor {
                 if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }
                 return .text(ExtractedText(text: t, kind: .selection,
                                            anchorAX: rect(param(host, "AXBoundsForTextMarkerRange", selRange)),
-                                           sentence: nil, app: app, method: "текстовые маркеры: выделение",
+                                           sentence: nil, app: app, method: L("текстовые маркеры: выделение"),
                                            selectionBounds: { [weak self] in self?.rect(self?.param(host, "AXBoundsForTextMarkerRange", selRange)) }))
             }
         }
@@ -306,16 +308,16 @@ final class TextExtractor {
            let b = rect(param(host, "AXBoundsForTextMarkerRange", charRange)), b.width > 0, b.height > 0 {
             QAReport.write("marker char bounds=\(b) point=\(point)")
             if !b.insetBy(dx: -30, dy: -20).contains(point) {
-                return .nothing(reason: "Указатель не над словом.", app: app)
+                return .nothing(reason: L("Указатель не над словом."), app: app)
             }
         }
 
         // Фрагмент вокруг маркера: предложение → абзац → строка.
         // Начало и конец берём функциями Previous…Start / Next…End — их понимают и WebKit, и Chromium.
         let units: [(String, String, String)] = [
-            ("AXPreviousSentenceStartTextMarkerForTextMarker", "AXNextSentenceEndTextMarkerForTextMarker", "предложение"),
-            ("AXPreviousParagraphStartTextMarkerForTextMarker", "AXNextParagraphEndTextMarkerForTextMarker", "абзац"),
-            ("AXPreviousLineStartTextMarkerForTextMarker", "AXNextLineEndTextMarkerForTextMarker", "строка"),
+            ("AXPreviousSentenceStartTextMarkerForTextMarker", "AXNextSentenceEndTextMarkerForTextMarker", L("предложение")),
+            ("AXPreviousParagraphStartTextMarkerForTextMarker", "AXNextParagraphEndTextMarkerForTextMarker", L("абзац")),
+            ("AXPreviousLineStartTextMarkerForTextMarker", "AXNextLineEndTextMarkerForTextMarker", L("строка")),
         ]
         for (startName, endName, label) in units {
             let start = param(host, startName, marker)
@@ -349,7 +351,7 @@ final class TextExtractor {
                     text: match.text, kind: .word,
                     anchorAX: boundsFor(match.range),
                     sentence: SentenceFinder.sentence(in: text, containing: match.range),
-                    app: app, method: "текстовые маркеры: \(label)", context: text, rangeInContext: match.range,
+                    app: app, method: LF("текстовые маркеры: %@", label), context: text, rangeInContext: match.range,
                     contextBounds: boundsFor,
                     contextLineRects: { [weak self] r in
                         self?.markerLineRects(host: host, marker: marker, offset: offset, target: r, in: text) ?? []
@@ -412,7 +414,7 @@ final class TextExtractor {
             text: match.text, kind: .word,
             anchorAX: bounds(el, CFRange(location: match.range.location, length: match.range.length)),
             sentence: SentenceFinder.sentence(in: ctx, containing: ownRange),
-            app: app, method: "AXBoundsForRange (перебор слов)" + (segments.count > 1 ? " +\(segments.count - 1) соседних" : ""),
+            app: app, method: L("AXBoundsForRange (перебор слов)") + (segments.count > 1 ? LF(" +%@ соседних", segments.count - 1) : ""),
             context: ctx, rangeInContext: ownRange,
             contextBounds: boundsIn,
             contextLineRects: { r in LineGrouping.lines(LineGrouping.tokens(in: ctx, range: r).compactMap(boundsIn)) }))

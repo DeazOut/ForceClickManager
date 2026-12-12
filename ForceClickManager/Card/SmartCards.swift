@@ -69,7 +69,7 @@ final class LinkPreviewModel: NSObject, ObservableObject, WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         loading = false
-        loadError = "Страница не загрузилась: \(error.localizedDescription)"
+        loadError = LF("Страница не загрузилась: %@", error.localizedDescription)
     }
 
     /// Текст страницы для краткого пересказа — не больше 6000 символов.
@@ -113,7 +113,7 @@ struct LinkCardView: View {
                 Label(e, systemImage: "exclamationmark.triangle").font(.caption).foregroundStyle(.orange)
             }
             if model.summarizing {
-                HStack(spacing: 6) { ProgressView().controlSize(.small); Text("Пересказываю страницу…").foregroundStyle(.secondary) }
+                HStack(spacing: 6) { ProgressView().controlSize(.small); Text(L("Пересказываю страницу…")).foregroundStyle(.secondary) }
             } else if let s = model.summary {
                 Text(s).font(.system(size: 13)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
             }
@@ -132,7 +132,7 @@ final class MapLookupModel: ObservableObject {
     @Published var coordinate: CLLocationCoordinate2D?
     @Published var placeTitle: String?
     @Published var places: [String] = []
-    @Published var status: String? = "Ищу на карте…"
+    @Published var status: String? = L("Ищу на карте…")
 
     init(query: String) {
         self.query = query
@@ -144,7 +144,7 @@ final class MapLookupModel: ObservableObject {
     }
 
     private func found(_ item: MKMapItem?) {
-        guard let item else { status = "Не удалось найти этот адрес на карте."; return }
+        guard let item else { status = L("Не удалось найти этот адрес на карте."); return }
         let coord = item.placemark.coordinate
         coordinate = coord
         placeTitle = item.placemark.title
@@ -198,7 +198,7 @@ struct MapCardView: View {
             }
             if !model.places.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Рядом:").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    Text(L("Рядом:")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     ForEach(model.places, id: \.self) { Text("• \($0)").font(.system(size: 12)) }
                 }
             }
@@ -276,20 +276,52 @@ struct SmartCardView: View {
     }
 }
 
-// MARK: - Курс ЦБ (кэш на день)
+// MARK: - Курсы валют (кэш на день)
 
+/// Источник курсов: для России и соседей — ЦБ РФ, для остального мира — ExchangeRate-API (бесплатно, без ключа).
+/// Если основной источник недоступен — пробуем второй. Отправляется только запрос курса, ваш текст — нет.
 @MainActor
 enum CurrencyService {
-    private static var cache: (day: String, rates: [String: Double], date: String)?
+    struct Result {
+        let rates: [String: Double]
+        let date: String
+        let source: String
+    }
 
-    static func rates() async throws -> (rates: [String: Double], date: String) {
+    private static var cache: (day: String, result: Result)?
+
+    static var prefersCBR: Bool {
+        Loc.code == "ru" || ["RUB", "BYN", "KZT", "UAH"].contains(CurrencyRates.homeCurrency)
+    }
+
+    static func rates() async throws -> Result {
         let today = ISO8601DateFormatter.string(from: Date(), timeZone: .current, formatOptions: [.withFullDate])
-        if let c = cache, c.day == today { return (c.rates, c.date) }
-        var req = URLRequest(url: URL(string: "https://www.cbr-xml-daily.ru/daily_json.js")!)
+        if let c = cache, c.day == today { return c.result }
+        let order: [() async throws -> Result] = prefersCBR ? [cbr, openER] : [openER, cbr]
+        var lastError: Error = AnswerError.empty
+        for load in order {
+            do {
+                let r = try await load()
+                cache = (today, r)
+                return r
+            } catch { lastError = error }
+        }
+        throw lastError
+    }
+
+    private static func fetch(_ url: String) async throws -> Data {
+        var req = URLRequest(url: URL(string: url)!)
         req.timeoutInterval = 8
-        let (data, _) = try await HTTP.session(timeout: 8).data(for: req)
-        guard let parsed = CurrencyRates.parse(data) else { throw AnswerError.empty }
-        cache = (today, parsed.rates, parsed.date)
-        return (parsed.rates, parsed.date)
+        return try await HTTP.session(timeout: 8).data(for: req).0
+    }
+
+    private static func cbr() async throws -> Result {
+        guard let p = CurrencyRates.parse(try await fetch("https://www.cbr-xml-daily.ru/daily_json.js")) else { throw AnswerError.empty }
+        return Result(rates: p.rates, date: p.date, source: L("ЦБ РФ"))
+    }
+
+    private static func openER() async throws -> Result {
+        guard let p = CurrencyRates.parseOpenER(try await fetch("https://open.er-api.com/v6/latest/USD")) else { throw AnswerError.empty }
+        return Result(rates: p.rates, date: p.date, source: "ExchangeRate-API")
     }
 }

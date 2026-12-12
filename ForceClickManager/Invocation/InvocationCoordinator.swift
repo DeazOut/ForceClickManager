@@ -4,6 +4,8 @@ import Combine
 enum InvocationSource: String {
     case hotkey = "сочетание клавиш (или BetterTouchTool)"
     case forceClick = "сильное нажатие (встроенное)"
+
+    var title: String { L(rawValue) }
 }
 
 /// Журнал экрана «Проверить жест». Хранится только в памяти, пока открыт экран проверки.
@@ -171,7 +173,7 @@ final class InvocationCoordinator {
 
         switch outcome {
         case .noPermission:
-            card.model.present(title: "Нужен доступ «Универсальный доступ»",
+            card.model.present(title: L("Нужен доступ «Универсальный доступ»"),
                                subtitle: "",
                                state: .permission)
             card.show(anchor: pointerAnchor)
@@ -179,11 +181,11 @@ final class InvocationCoordinator {
             card.close()
         case .secureField:
             card.close()
-            toast.show("Поле пароля — Force Click Manager его не читает", near: mouse)
+            toast.show(L("Поле пароля — Force Click Manager его не читает"), near: mouse)
         case .nothing:
             // Нажатие мимо текста: без окна — короткая подсказка внизу экрана, исчезает сама.
             card.close()
-            toast.show("Текст не найден — выделите его и нажмите ещё раз", near: mouse)
+            toast.show(L("Текст не найден — выделите его и нажмите ещё раз"), near: mouse)
         case .selectionUnverified(let t):
             pendingSelection = t
             current = nil
@@ -255,45 +257,45 @@ final class InvocationCoordinator {
             if lastSource == .forceClick { onLinkCard?() }
             let model = LinkPreviewModel(url: url)
             model.buttons = [
-                SmartButton(title: "Открыть в браузере", systemImage: "safari") { [weak self] in
+                SmartButton(title: L("Открыть в браузере"), systemImage: "safari") { [weak self] in
                     NSWorkspace.shared.open(url); self?.card.close()
                 },
-                SmartButton(title: "Кратко", systemImage: "text.alignleft") { [weak self, weak model] in
+                SmartButton(title: L("Кратко"), systemImage: "text.alignleft") { [weak self, weak model] in
                     if let model { self?.summarize(model) }
                 },
-                SmartButton(title: "Копировать ссылку", systemImage: "doc.on.doc") {
+                SmartButton(title: L("Копировать ссылку"), systemImage: "doc.on.doc") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(url.absoluteString, forType: .string)
                 },
             ]
-            showSmart(title: url.host ?? url.absoluteString, subtitle: "Предпросмотр ссылки · без cookies и входа в аккаунты", card: .link(model))
+            showSmart(title: url.host ?? url.absoluteString, subtitle: L("Предпросмотр ссылки · без cookies и входа в аккаунты"), card: .link(model))
             return true
 
         case .address(let address):
             guard settings.mapPreview else { return false }
             let model = MapLookupModel(query: address)
             model.buttons = [
-                SmartButton(title: "Карты", systemImage: "map") { [weak self] in self?.open(MapLinks.apple(address)) },
-                SmartButton(title: "Яндекс", systemImage: "map.fill") { [weak self] in self?.open(MapLinks.yandex(address)) },
+                SmartButton(title: L("Карты"), systemImage: "map") { [weak self] in self?.open(MapLinks.apple(address)) },
+                SmartButton(title: L("Яндекс"), systemImage: "map.fill") { [weak self] in self?.open(MapLinks.yandex(address)) },
                 SmartButton(title: "Google", systemImage: "globe") { [weak self] in self?.open(MapLinks.google(address)) },
                 copyButton(address),
             ]
-            showSmart(title: address, subtitle: "Адрес", card: .map(model))
+            showSmart(title: address, subtitle: L("Адрес"), card: .map(model))
             return true
 
         case .money(let amount, let currency, let text):
-            let model = InfoCardModel(icon: "banknote", lines: ["\(text)"], note: settings.currencyOnline ? "Загружаю курс ЦБ…" : "Пересчёт по курсу выключен в настройках.")
+            let model = InfoCardModel(icon: "banknote", lines: ["\(text)"], note: settings.currencyOnline ? L("Загружаю курс…") : L("Пересчёт по курсу выключен в настройках."))
             model.buttons = [copyLines(model), explainButton()]
-            showSmart(title: text, subtitle: "Сумма", card: .info(model))
+            showSmart(title: text, subtitle: L("Сумма"), card: .info(model))
             if settings.currencyOnline {
                 Task { @MainActor [weak model] in
                     do {
                         let r = try await CurrencyService.rates()
                         let lines = CurrencyRates.lines(amount: amount, currency: currency, rates: r.rates)
                         model?.lines = lines.isEmpty ? ["\(text)"] : lines
-                        model?.note = lines.isEmpty ? "Нет курса для \(currency)." : "Курс ЦБ РФ на \(r.date)"
+                        model?.note = lines.isEmpty ? LF("Нет курса для %@.", currency) : LF("Курс: %@, %@", r.source, r.date)
                     } catch {
-                        model?.note = "Не удалось загрузить курс ЦБ."
+                        model?.note = L("Не удалось загрузить курс.")
                     }
                 }
             }
@@ -304,7 +306,7 @@ final class InvocationCoordinator {
             guard !lines.isEmpty else { return false }
             let model = InfoCardModel(icon: "ruler", lines: lines)
             model.buttons = [copyLines(model), explainButton()]
-            showSmart(title: text, subtitle: "Единицы измерения", card: .info(model))
+            showSmart(title: text, subtitle: L("Единицы измерения"), card: .info(model))
             return true
 
         case .date(let date, let tz, let hasTime, let text):
@@ -312,32 +314,32 @@ final class InvocationCoordinator {
                                       note: DateText.relative(date, hasTime: hasTime))
             let title = t.sentence ?? text
             model.buttons = [
-                SmartButton(title: "В Календарь", systemImage: "calendar.badge.plus") { [weak self] in
+                SmartButton(title: L("В Календарь"), systemImage: "calendar.badge.plus") { [weak self] in
                     self?.addToCalendar(date: date, allDay: !hasTime, title: title)
                 },
                 copyLines(model),
             ]
-            showSmart(title: text, subtitle: "Дата и время", card: .info(model))
+            showSmart(title: text, subtitle: L("Дата и время"), card: .info(model))
             return true
 
         case .phone(let phone):
             let model = InfoCardModel(icon: "phone", lines: [phone])
             let digits = phone.filter { $0.isNumber || $0 == "+" }
             model.buttons = [
-                SmartButton(title: "Позвонить", systemImage: "phone.arrow.up.right") { [weak self] in self?.open(URL(string: "tel:\(digits)")) },
-                SmartButton(title: "Сообщение", systemImage: "message") { [weak self] in self?.open(URL(string: "sms:\(digits)")) },
+                SmartButton(title: L("Позвонить"), systemImage: "phone.arrow.up.right") { [weak self] in self?.open(URL(string: "tel:\(digits)")) },
+                SmartButton(title: L("Сообщение"), systemImage: "message") { [weak self] in self?.open(URL(string: "sms:\(digits)")) },
                 copyButton(phone),
             ]
-            showSmart(title: phone, subtitle: "Телефон", card: .info(model))
+            showSmart(title: phone, subtitle: L("Телефон"), card: .info(model))
             return true
 
         case .email(let email):
             let model = InfoCardModel(icon: "envelope", lines: [email])
             model.buttons = [
-                SmartButton(title: "Написать", systemImage: "square.and.pencil") { [weak self] in self?.open(URL(string: "mailto:\(email)")) },
+                SmartButton(title: L("Написать"), systemImage: "square.and.pencil") { [weak self] in self?.open(URL(string: "mailto:\(email)")) },
                 copyButton(email),
             ]
-            showSmart(title: email, subtitle: "Почта", card: .info(model))
+            showSmart(title: email, subtitle: L("Почта"), card: .info(model))
             return true
         }
     }
@@ -354,14 +356,14 @@ final class InvocationCoordinator {
     }
 
     private func copyButton(_ text: String) -> SmartButton {
-        SmartButton(title: "Копировать", systemImage: "doc.on.doc") {
+        SmartButton(title: L("Копировать"), systemImage: "doc.on.doc") {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
     }
 
     private func copyLines(_ model: InfoCardModel) -> SmartButton {
-        SmartButton(title: "Копировать", systemImage: "doc.on.doc") { [weak model] in
+        SmartButton(title: L("Копировать"), systemImage: "doc.on.doc") { [weak model] in
             guard let model else { return }
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(model.lines.joined(separator: "\n"), forType: .string)
@@ -369,7 +371,7 @@ final class InvocationCoordinator {
     }
 
     private func explainButton() -> SmartButton {
-        SmartButton(title: "Объяснить", systemImage: "sparkles") { [weak self] in self?.request(.explain) }
+        SmartButton(title: L("Объяснить"), systemImage: "sparkles") { [weak self] in self?.request(.explain) }
     }
 
     /// Краткий пересказ страницы из мини-браузера выбранной моделью.
@@ -381,13 +383,13 @@ final class InvocationCoordinator {
         }
         model.summarizing = true
         model.summary = nil
-        let language = settings.answerLanguage
+        let language = settings.effectiveAnswerLanguage
         model.pageText { [weak self, weak model] text in
             guard let self, let model else { return }
             let page = (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !page.isEmpty else {
                 model.summarizing = false
-                model.summary = model.loading ? "Страница ещё загружается — попробуйте через секунду." : "На странице нет текста для пересказа."
+                model.summary = model.loading ? L("Страница ещё загружается — попробуйте через секунду.") : L("На странице нет текста для пересказа.")
                 return
             }
             self.sequencer.run({
@@ -416,11 +418,11 @@ final class InvocationCoordinator {
 
     static func dateLines(_ date: Date, sourceTZ: TimeZone?, hasTime: Bool) -> [String] {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "ru_RU")
+        f.locale = Loc.locale
         f.dateStyle = .full
         f.timeStyle = hasTime ? .short : .none
         f.timeZone = .current
-        var lines = [f.string(from: date) + (hasTime ? " (ваше время)" : "")]
+        var lines = [f.string(from: date) + (hasTime ? L(" (ваше время)") : "")]
         if hasTime, let tz = sourceTZ, tz.secondsFromGMT(for: date) != TimeZone.current.secondsFromGMT(for: date) {
             f.timeZone = tz
             lines.append(f.string(from: date) + " (\(tz.abbreviation(for: date) ?? tz.identifier))")
@@ -472,7 +474,7 @@ final class InvocationCoordinator {
         }
         // Предложение вокруг слова — только если включено, и только в режиме ответа в карточке.
         let context = settings.includeContext ? t.sentence : nil
-        let language = settings.answerLanguage
+        let language = settings.effectiveAnswerLanguage
         let text = t.text
         sequencer.run({
             try await client.answer(task: task, text: text, context: context, language: language)
@@ -520,25 +522,25 @@ final class InvocationCoordinator {
     }
 
     private func openGoogle(_ text: String) {
-        guard let url = SearchURLBuilder.url(template: settings.searchTemplate, text: text, language: settings.answerLanguage)
+        guard let url = SearchURLBuilder.url(template: SearchTemplatePreset.current(settings.searchTemplate), text: text, language: settings.effectiveAnswerLanguage)
         else { return }
         NSWorkspace.shared.open(url)
     }
 
     private func showDiagnostic(_ outcome: ExtractionOutcome, source: InvocationSource, anchor: CGRect) {
-        var lines = ["Источник: \(source.rawValue)"]
+        var lines = [LF("Источник: %@", source.title)]
         switch outcome {
         case .text(let t):
-            lines.append("Приложение: \(t.app.name)")
-            lines.append("Найдено: «\(t.text)» — \(t.kind.rawValue)")
-            lines.append("Способ: \(t.method)")
+            lines.append(LF("Приложение: %@", t.app.name))
+            lines.append(LF("Найдено: «%@» — %@", t.text, t.kind.title))
+            lines.append(LF("Способ: %@", t.method))
         default:
             lines.append(outcome.summary)
         }
-        lines.append("Ничего не отправлено.")
+        lines.append(L("Ничего не отправлено."))
         var ok = false
         if case .text = outcome { ok = true }
-        card.model.present(title: ok ? "Проверка: вызов получен ✓" : "Проверка: вызов получен, текста нет",
+        card.model.present(title: ok ? L("Проверка: вызов получен ✓") : L("Проверка: вызов получен, текста нет"),
                            subtitle: "", state: .diagnostic(lines.joined(separator: "\n")))
         let a: CGRect
         if case .text(let t) = outcome { a = self.anchor(for: t, fallback: anchor) } else { a = anchor }
@@ -552,8 +554,8 @@ final class InvocationCoordinator {
     }
 
     private func message(for error: Error) -> String {
-        if let e = error as? AnswerError { return e.errorDescription ?? "Ошибка" }
-        if let e = error as? URLError { return "Сетевая ошибка: \(e.localizedDescription)" }
+        if let e = error as? AnswerError { return e.errorDescription ?? L("Ошибка") }
+        if let e = error as? URLError { return LF("Сетевая ошибка: %@", e.localizedDescription) }
         return error.localizedDescription
     }
 }

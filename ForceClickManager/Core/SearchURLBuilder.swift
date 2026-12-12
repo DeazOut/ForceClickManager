@@ -11,14 +11,24 @@ enum SearchTemplatePreset: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .plain: return "Только слово или выделение"
-        case .whatIs: return "Что такое … простыми словами"
-        case .translate: return "Переведи на …"
-        case .custom: return "Свой шаблон"
+        case .plain: return L("Только слово или выделение")
+        case .whatIs: return L("Что такое … простыми словами")
+        case .translate: return L("Переведи на …")
+        case .custom: return L("Свой шаблон")
         }
     }
 
     var template: String? {
+        switch self {
+        case .plain: return "{text}"
+        case .whatIs: return L("Что такое {text} простыми словами")
+        case .translate: return L("Переведи на {language}: {text}")
+        case .custom: return nil
+        }
+    }
+
+    /// Ключ перевода шаблона — чтобы узнать шаблон, сохранённый на другом языке интерфейса.
+    private var key: String? {
         switch self {
         case .plain: return "{text}"
         case .whatIs: return "Что такое {text} простыми словами"
@@ -28,7 +38,12 @@ enum SearchTemplatePreset: String, CaseIterable, Identifiable {
     }
 
     static func preset(for template: String) -> SearchTemplatePreset {
-        allCases.first { $0.template == template } ?? .custom
+        allCases.first { p in p.key.map { Loc.variants($0).contains(template) } ?? false } ?? .custom
+    }
+
+    /// Шаблон для запроса: готовый — на текущем языке интерфейса, свой — как есть.
+    static func current(_ stored: String) -> String {
+        preset(for: stored).template ?? stored
     }
 }
 

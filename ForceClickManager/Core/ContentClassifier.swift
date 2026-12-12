@@ -220,15 +220,37 @@ enum ContentClassifier {
         case "byn", "бел. руб.": return "BYN"
         case "₺", "try", "лир", "лира", "лиры": return "TRY"
         case "aed", "дирхам", "дирхамов", "дирхама": return "AED"
-        case "chf", "франк", "франков", "франка": return "CHF"
+        case "chf", "франк", "франков", "франка", "franken": return "CHF"
+        case "₩", "krw", "won", "원": return "KRW"
+        case "₹", "inr", "rupees", "rupee", "rs", "rs.": return "INR"
+        case "r$", "brl", "reais", "real": return "BRL"
+        case "zł", "pln", "złotych", "zloty": return "PLN"
+        case "円", "yen": return "JPY"
+        case "yuan", "renminbi": return "CNY"
+        case "dólares", "dólar", "dollari", "dollaro", "dollars us", "dólares estadounidenses": return "USD"
+        case "libras", "libra", "pfund", "sterline", "sterlina", "livres", "livre sterling": return "GBP"
+        case "lira", "lire", "türk lirası": return "TRY"
+        case "hkd": return "HKD"
+        case "sgd": return "SGD"
+        case "cad": return "CAD"
+        case "aud": return "AUD"
+        case "sek": return "SEK"
+        case "nok": return "NOK"
+        case "dkk": return "DKK"
+        case "czk", "kč": return "CZK"
+        case "mxn": return "MXN"
+        case "thb", "฿": return "THB"
+        case "vnd", "₫": return "VND"
+        case "idr": return "IDR"
+        case "ils", "₪": return "ILS"
         default: return nil
         }
     }
 
     private static let num = "(\\d[\\d\\u00A0\\u202F ,.']*\\d|\\d)"
     private static let mult = "(?:\\s?(k|K|к|тыс\\.?|млн\\.?|млрд\\.?|m|M|mln|bn|b|B)(?![\\p{L}]))?"
-    private static let symbols = "\\$|€|£|¥|₽|₸|₴|₺"
-    private static let words = "usd|eur|gbp|jpy|cny|rmb|rub|kzt|uah|byn|try|aed|chf|us\\$|dollars?|euros?|bucks|долл(?:\\.|ар(?:ов|а|ы)?)?|евро|фунт(?:ов|а)?|юан(?:ей|я|ь)|руб(?:\\.|л(?:ей|я|ь))?|р\\.|тенге|грн|гривен|гривн[аы]|лир[аы]?|дирхам(?:ов|а)?|франк(?:ов|а)?"
+    private static let symbols = "R\\$|\\$|€|£|¥|₽|₸|₴|₺|₩|₹|₪|₫|฿|円|元|원|zł|Kč"
+    private static let words = "usd|eur|gbp|jpy|cny|rmb|rub|kzt|uah|byn|try|aed|chf|krw|inr|brl|pln|hkd|sgd|cad|aud|sek|nok|dkk|czk|mxn|thb|vnd|idr|ils|yen|yuan|won|rupees?|reais|złotych|dólar(?:es)?|dollar[io]|libras?|pfund|sterlin[ae]|lir[ae]|franken|us\\$|dollars?|euros?|bucks|долл(?:\\.|ар(?:ов|а|ы)?)?|евро|фунт(?:ов|а)?|юан(?:ей|я|ь)|руб(?:\\.|л(?:ей|я|ь))?|р\\.|тенге|грн|гривен|гривн[аы]|лир[аы]?|дирхам(?:ов|а)?|франк(?:ов|а)?"
 
     static func findMoney(in ctx: String, covering: (NSRange) -> Bool) -> Detection? {
         let ns = ctx as NSString
@@ -375,6 +397,25 @@ enum UnitsConverter {
 
     static let byCode: [String: Unit] = Dictionary(uniqueKeysWithValues: table.map { ($0.code, $0) })
 
+    /// Международные обозначения для всех языков интерфейса, кроме русского.
+    private static let intlSymbols: [String: String] = [
+        "km": "km", "m": "m", "cm": "cm", "mm": "mm", "nmi": "nmi", "t": "t", "kg": "kg", "g": "g", "mg": "mg",
+        "km/h": "km/h", "m/s": "m/s", "kn": "kn", "bar": "bar", "kPa": "kPa", "MPa": "MPa", "hPa": "hPa", "Pa": "Pa",
+        "atm": "atm", "mmHg": "mmHg", "kgf": "kgf/cm²", "l": "L", "ml": "mL", "m3": "m³", "m2": "m²", "km2": "km²",
+        "ha": "ha", "ar": "a", "kW": "kW", "W": "W", "ps": "PS", "kcal": "kcal", "kJ": "kJ", "kWh": "kWh", "J": "J",
+    ]
+
+    static func symbol(_ u: Unit) -> String {
+        Loc.code == "ru" ? u.symbol : (intlSymbols[u.code] ?? u.symbol)
+    }
+
+    /// Имперские единицы: в США их показываем первыми.
+    private static let imperial: Set<String> = ["F", "mi", "yd", "ft", "in", "lb", "oz", "mph", "psi", "gal", "floz", "ft2", "acre", "hp"]
+
+    /// Для тестов; иначе — по региону Mac.
+    static var imperialOverride: Bool?
+    static var prefersImperial: Bool { imperialOverride ?? (Locale.current.measurementSystem == .us) }
+
     static func normalize(_ s: String) -> String {
         s.lowercased()
             .replacingOccurrences(of: " ", with: "")
@@ -392,8 +433,10 @@ enum UnitsConverter {
 
     /// Строки результата: «360 кПа = 3,6 бар», «… = 52,2 psi». Показываем до 6 величин разумного масштаба.
     static func convert(value v: Double, unit: String, maxLines: Int = 6) -> [String] {
-        guard let src = byCode[unit], let targets = order[src.category] else { return [] }
-        let head = "\(format(v)) \(src.symbol) = "
+        guard let src = byCode[unit], var targets = order[src.category] else { return [] }
+        if Loc.code != "ru" { targets.removeAll { $0 == "ar" } } // «сотка» — только для русского
+        if prefersImperial { targets = targets.filter(imperial.contains) + targets.filter { !imperial.contains($0) } }
+        let head = "\(format(v)) \(symbol(src)) = "
         var out: [String] = []
         for code in targets where code != unit {
             guard let t = byCode[code] else { continue }
@@ -405,7 +448,7 @@ enum UnitsConverter {
                 let a = abs(x)
                 if a != 0 && (a < 0.1 || a >= 100_000) { continue }
             }
-            out.append(head + "\(format(x)) \(t.symbol)")
+            out.append(head + "\(format(x)) \(symbol(t))")
             if out.count >= maxLines { break }
         }
         return out
@@ -429,7 +472,7 @@ enum UnitsConverter {
 
     static func format(_ x: Double, maxFraction: Int = 2) -> String {
         let nf = NumberFormatter()
-        nf.locale = Locale(identifier: "ru_RU")
+        nf.locale = Loc.locale
         nf.numberStyle = .decimal
         nf.maximumFractionDigits = abs(x) >= 100 ? 0 : (abs(x) >= 10 ? 1 : maxFraction)
         nf.minimumFractionDigits = 0
@@ -455,23 +498,57 @@ enum CurrencyRates {
         return (date, rates)
     }
 
-    /// Ведущие валюты, в которые пересчитываем любую сумму.
-    static let majors = ["RUB", "USD", "EUR", "GBP", "CNY"]
+    /// Ведущие валюты; первой идёт валюта региона пользователя.
+    static let majors = ["USD", "EUR", "GBP", "CNY", "JPY", "RUB"]
+    static let maxLines = 5
 
-    static func symbol(_ code: String) -> String {
-        ["RUB": "₽", "USD": "$", "EUR": "€", "GBP": "£", "CNY": "CN¥"][code] ?? code
+    static var homeCurrency: String { Locale.current.currency?.identifier ?? "USD" }
+
+    /// Сумма в валюте по правилам языка интерфейса: «14,5 $» по-русски, «$14.5» по-английски.
+    static func money(_ amount: Double, _ code: String) -> String {
+        let nf = NumberFormatter()
+        nf.locale = Loc.locale
+        nf.numberStyle = .currency
+        nf.currencyCode = code
+        let a = abs(amount)
+        nf.maximumFractionDigits = a >= 100 ? 0 : (a >= 10 ? 1 : 2)
+        nf.minimumFractionDigits = 0
+        return nf.string(from: NSNumber(value: amount)) ?? "\(amount) \(code)"
     }
 
-    /// Строки результата: сумма в рублях, долларах, евро, фунтах и юанях (кроме исходной валюты). Кросс-курсы — через рубль.
-    static func lines(amount: Double, currency: String, rates: [String: Double]) -> [String] {
-        let fmt = { (x: Double) in UnitsConverter.format(x, maxFraction: 2) }
+    /// Строки результата: сумма в валюте пользователя и ведущих валютах (кроме исходной), до 5 строк.
+    /// rates — цена единицы каждой валюты в одной общей базе (рубль у ЦБ, доллар у ExchangeRate-API).
+    static func lines(amount: Double, currency: String, rates: [String: Double], home: String = homeCurrency) -> [String] {
         guard let src = rates[currency] else { return [] }
-        let rub = amount * src
-        let head = "\(fmt(amount)) \(symbol(currency)) ≈ "
-        return majors.filter { $0 != currency }.compactMap { code in
+        let base = amount * src
+        var targets: [String] = []
+        for c in [home] + majors where c != currency && !targets.contains(c) { targets.append(c) }
+        let head = "\(money(amount, currency)) ≈ "
+        return Array(targets.compactMap { code -> String? in
             guard let r = rates[code], r > 0 else { return nil }
-            return head + "\(fmt(rub / r)) \(symbol(code))"
+            return head + money(base / r, code)
+        }.prefix(maxLines))
+    }
+
+    /// Разбор https://open.er-api.com/v6/latest/USD (ExchangeRate-API, без ключа): цена единицы валюты в долларах.
+    static func parseOpenER(_ data: Data) -> (date: String, rates: [String: Double])? {
+        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              (obj["result"] as? String) == "success",
+              let raw = obj["rates"] as? [String: Any] else { return nil }
+        var rates: [String: Double] = [:]
+        for (code, v) in raw {
+            guard let x = (v as? NSNumber)?.doubleValue, x > 0 else { continue }
+            rates[code] = 1 / x
         }
+        var date = ""
+        if let unix = (obj["time_last_update_unix"] as? NSNumber)?.doubleValue {
+            let f = DateFormatter()
+            f.locale = Locale(identifier: "en_US_POSIX")
+            f.timeZone = TimeZone(identifier: "UTC")
+            f.dateFormat = "yyyy-MM-dd"
+            date = f.string(from: Date(timeIntervalSince1970: unix))
+        }
+        return (date, rates)
     }
 }
 
@@ -481,7 +558,7 @@ enum DateText {
     /// «сегодня», «завтра», «через 3 дня» — для даты без времени; «через 2 часа» — для даты со временем.
     static func relative(_ date: Date, hasTime: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
         let r = RelativeDateTimeFormatter()
-        r.locale = Locale(identifier: "ru_RU")
+        r.locale = Loc.locale
         r.unitsStyle = .full
         r.dateTimeStyle = .named
         if hasTime { return r.localizedString(for: date, relativeTo: now) }

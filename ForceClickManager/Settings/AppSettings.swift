@@ -33,6 +33,20 @@ final class AppSettings: ObservableObject {
         static let currencyOnline = "currencyOnline"
     }
 
+    /// Язык интерфейса: "system" или код ("en", "ru", "zh-Hans"…). Меню и окна перестраиваются сразу.
+    @Published var uiLanguage: String {
+        didSet {
+            d.set(uiLanguage, forKey: Loc.defaultsKey)
+            Loc.reset()
+            NotificationCenter.default.post(name: .uiLanguageChanged, object: nil)
+        }
+    }
+
+    /// Язык ответа для модели и шаблона Google: выбранный или — для «auto» — язык интерфейса.
+    var effectiveAnswerLanguage: String {
+        answerLanguage == AnswerLanguage.auto ? AnswerLanguage.name(forUI: Loc.code) : answerLanguage
+    }
+
     @Published var resultMode: ResultMode { didSet { d.set(resultMode.rawValue, forKey: K.resultMode) } }
     @Published var activation: ActivationMethod { didSet { d.set(activation.rawValue, forKey: K.activation) } }
     @Published var shortcut: Shortcut { didSet { save(shortcut, K.shortcut) } }
@@ -70,7 +84,8 @@ final class AppSettings: ObservableObject {
         shortcut = Self.load(Shortcut.self, K.shortcut, from: d) ?? .default
         bttConfiguredShortcut = Self.load(Shortcut.self, K.bttShortcut, from: d)
         searchTemplate = d.string(forKey: K.searchTemplate) ?? "{text}"
-        answerLanguage = d.string(forKey: K.language) ?? "русский"
+        answerLanguage = d.string(forKey: K.language) ?? AnswerLanguage.auto
+        uiLanguage = d.string(forKey: Loc.defaultsKey) ?? UILanguage.system.rawValue
         provider = ProviderID(rawValue: d.string(forKey: K.provider) ?? "") ?? .dictionary
         models = d.dictionary(forKey: K.models) as? [String: String] ?? [:]
         baseURLs = d.dictionary(forKey: K.baseURLs) as? [String: String] ?? [:]
@@ -130,7 +145,7 @@ final class AppSettings: ObservableObject {
 
     var destinationDescription: String {
         switch resultMode {
-        case .google: return "Текст отправляется в Google (откроется страница поиска в браузере)."
+        case .google: return L("Текст отправляется в Google (откроется страница поиска в браузере).")
         case .card: return provider.destination(baseURL: baseURL(for: provider))
         }
     }
@@ -197,4 +212,8 @@ enum KeychainStore {
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
         return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
     }
+}
+
+extension Notification.Name {
+    static let uiLanguageChanged = Notification.Name("ForceClickManager.uiLanguageChanged")
 }

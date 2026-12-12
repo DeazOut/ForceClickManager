@@ -223,7 +223,7 @@ final class PromptAndPlacementTests: XCTestCase {
         XCTAssertTrue(m[1].content.contains("<quote>"))
         // Внутри цитаты нельзя «закрыть» тег
         XCTAssertEqual(m[1].content.components(separatedBy: "</quote>").count, 2)
-        XCTAssertTrue(m[0].content.contains("Не больше трёх коротких предложений"))
+        XCTAssertTrue(m[0].content.contains("At most three short sentences"))
     }
 
     func testContextOnlyWhenGiven() {

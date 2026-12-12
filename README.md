@@ -1,178 +1,133 @@
-# Force Click Manager для macOS
+<p align="center">
+  <img src="docs/icon.png" width="128" height="128" alt="Force Click Manager icon">
+</p>
 
-Наведите указатель на незнакомое слово в любой программе, сильно нажмите на трекпад (или нажмите **⌃⌥E**) — рядом появится перевод или короткое объяснение. Ничего не нужно выделять, копировать и вводить.
+<h1 align="center">Force Click Manager</h1>
 
-Слово под указателем подсвечивается жёлтым — как в системном словаре macOS.
+<p align="center">
+  <b>Force Click any word on your Mac — get a translation, an explanation, a map, a currency or unit conversion right next to it.</b><br>
+  Free · works in any app · 11 interface languages · answers in any language
+</p>
 
-> Раньше приложение называлось «Что это?» (`ru.chtoeto.app`). При первом запуске Force Click Manager переносит настройки со старого имени; разрешение «Универсальный доступ» нужно выдать один раз заново.
+<p align="center">
+  <a href="https://github.com/DeazOut/ForceClickManager/releases/latest/download/ForceClickManager.dmg"><img src="https://img.shields.io/badge/Download-.dmg-0A84FF?style=for-the-badge&logo=apple&logoColor=white" alt="Download"></a>
+  <img src="https://img.shields.io/badge/macOS-13%2B-555?style=for-the-badge" alt="macOS 13+">
+  <img src="https://img.shields.io/badge/Apple%20Silicon%20%2B%20Intel-universal-555?style=for-the-badge" alt="Universal">
+</p>
 
-## Умные карточки
+<p align="center">
+  <a href="README.ru.md">Читать на русском</a>
+</p>
 
-Тип текста под пальцем определяется на Mac мгновенно (NSDataDetector и разбор чисел), без нейросети:
+<p align="center">
+  <img src="docs/screenshots/hero.png" width="860" alt="Address, currency, units and date cards">
+</p>
 
-| Под пальцем | Карточка |
+## What it does
+
+Point at a word in Safari, Chrome, TextEdit, Mail or almost any other app and press the trackpad firmly (Force Click) or hit **⌃⌥E**. A small card appears next to the word. The word is highlighted in yellow, just like in the macOS dictionary, and the card disappears as soon as you click elsewhere, switch apps or press Esc.
+
+What the card shows depends on what is under your finger:
+
+| Under your finger | You get |
 |---|---|
-| Ссылка (в том числе ссылка с обычным текстом, например «Каталог») | Мини-браузер на WebKit, как превью на iPhone; кнопки «Открыть в браузере», «Кратко» (пересказ страницы выбранной моделью), «Копировать ссылку». Страница грузится без cookies и входа в аккаунты; браузер под пальцем по ссылке не переходит |
-| Адрес, в том числе российский: «Большая Пироговская улица, 27», «Москва, ул. Ленина, д. 5 к2» | Карта Apple с точкой и организациями рядом; кнопки «Карты», «Яндекс», «Google», «Копировать» |
-| Сумма: «$49», «1 200 руб.», «5k EUR», «3 млн долларов» | Сразу в рублях, долларах, евро, фунтах и юанях по курсу ЦБ (кроме исходной валюты) |
-| Единицы: температура, длина, масса, скорость («60 км/ч»), давление («360 кПа», «3,6 бар», «120 мм рт. ст.», psi), объём, площадь («6 соток», «га», sq ft), мощность («150 л.с.», кВт), энергия (ккал, кВт·ч) | Ряд величин той же категории — до шести, только разумного масштаба |
-| Дата и время | Полная дата, «сегодня / завтра / через N дней», время в вашем поясе; «В Календарь» |
-| Телефон, почта | «Позвонить», «Сообщение», «Написать», «Копировать» |
+| A word or phrase | A translation or a short explanation from the AI you choose. Buttons: Explain · Translate · Example · Copy · Open in Google |
+| A link | A mini browser right in the card (like the link preview on iPhone), plus a one-tap AI **Summary** of the page. Your browser doesn’t follow the link |
+| An address | A map with a pin and the places nearby. Open in Apple Maps, Google Maps or Yandex Maps |
+| An amount — `$49`, `1 200 руб.`, `5k EUR`, `¥3000` | Instantly in your currency and the major ones (USD, EUR, GBP, CNY, JPY…) at today’s rate |
+| Units — `72°F`, `5 miles`, `360 kPa`, `60 km/h`, `150 hp`, `6 acres` | A row of conversions within the same category; imperial first in the US, metric elsewhere |
+| A date | The full date, “today / tomorrow / in 3 days”, the time in your time zone, and **Add to Calendar** |
+| A phone number or email | Call · Message · Write · Copy |
 
-Подсвечивается весь распознанный фрагмент («1 200 руб.», «12 декабря 2026 г.», адрес целиком), даже если палец попал на одно слово.
+Links, addresses, amounts, units and dates are recognized **on your Mac in milliseconds**, without any AI. The whole fragment is highlighted — even when it wraps onto the next line — and the card follows the text while you scroll.
 
-Карточка без кнопки закрытия: она исчезает от щелчка или касания трекпада вне её, Esc, ⌘Tab и любого переключения приложения, сочетаний с ⌘, смены рабочего стола. При прокрутке страницы карточка и подсветка едут вместе с текстом; если текст уехал дальше чем на ~240 точек или за край экрана — карточка закрывается. Размер карточки подстраивается под содержимое, которое догружается позже (курс, организации рядом, пересказ); если оно выше экрана — карточка прокручивается внутри. Нажатие мимо текста не открывает окно — внизу экрана на пару секунд появляется подсказка.
+<p align="center">
+  <img src="docs/screenshots/answer.png" width="560" alt="AI answer card">
+</p>
 
-Нейросеть нужна только для объяснения слова и пересказа страницы. Каждый тип отключается в «Настройки → Результат → Умные карточки».
+## Download and install
 
-Выделенный фрагмент тоже работает: выделите текст обычным протягиванием, отпустите, затем сильно нажмите на выделение (или нажмите ⌃⌥E).
+1. **[Download ForceClickManager.dmg](https://github.com/DeazOut/ForceClickManager/releases/latest/download/ForceClickManager.dmg)** (universal: Apple Silicon and Intel, macOS 13 Ventura or newer).
+2. Open the DMG and drag **Force Click Manager** onto **Applications**.
+3. Open the app from Applications. Because it is free and not notarized by Apple, macOS will say it can’t verify the developer:
+   - click **Done**, then open **System Settings → Privacy & Security**, scroll down and click **Open Anyway**;
+   - or run once in Terminal: `xattr -dr com.apple.quarantine "/Applications/Force Click Manager.app"`.
+4. The setup assistant opens. Pick your **interface language**, then allow **Accessibility** when macOS asks — it is needed to read the word under the pointer. (On macOS 27 this list is called *Device Control and Data Access*.)
+5. Force Click any word. Done.
 
-## Сборка
+To start it automatically, turn on **Settings → General → Open at login**.
 
-Нужны macOS 13 Ventura или новее и Xcode 15 или новее.
+> **Updating:** download the new DMG and replace the app. If the word stops being recognized after an update, remove Force Click Manager from the Accessibility list with “–” and turn it on again — macOS treats each unsigned build as a new app.
+
+## Languages
+
+- **Interface:** English, Русский, Español, Deutsch, Français, 简体中文, 日本語, 한국어, Português, Italiano, Türkçe. By default it follows your macOS language; change it in **Settings → General → Interface language**. Menus and windows switch instantly.
+- **Answers:** the AI can answer in 27 languages, independently of the interface language and of the language of the word — *Settings → Answer → Answer in*. “Same as interface” is the default.
+- **Recognition:** numbers, dates and currencies are formatted for your language and region; your local currency always comes first.
+
+## Choose where answers come from
+
+| Source | Price | Where your text goes |
+|---|---|---|
+| macOS Dictionary | free, offline | nowhere |
+| **GLM-4.7-Flash** by Z.ai | free, needs a free key from [z.ai](https://z.ai) | api.z.ai |
+| OpenRouter free models | free, ~50 requests/day | OpenRouter and the model provider |
+| **Ollama** | free, fully local | stays on your Mac (127.0.0.1 only) |
+| OpenAI | paid | api.openai.com |
+| Any OpenAI-compatible API (DeepSeek, Groq, LM Studio…) | depends | the URL you set |
+
+Or skip AI entirely: the **Open Google** mode just opens a normal Google search for the word. Keys are stored in the macOS Keychain.
+
+## How you trigger it
+
+| Method | What you need |
+|---|---|
+| **Force Click** (default) | A Force Touch trackpad. The system dictionary pop-up is suppressed so the two don’t appear together |
+| **Keyboard shortcut** ⌃⌥E (changeable) | Nothing — works on any Mac, with any mouse |
+| Force Click via BetterTouchTool | BetterTouchTool, if the built-in detection doesn’t work on your Mac |
+
+**Selection works too:** select text, release, then Force Click the selection.
+
+## Privacy
+
+- Nothing is sent anywhere until you choose a cloud AI. The default source is the offline macOS Dictionary.
+- Only a small fragment around the pointer is read — never the whole document. No screenshots. The clipboard changes only when you press Copy.
+- Password fields and excluded apps (password managers by default) are skipped.
+- No history is kept; source text, answers and keys are never logged.
+- The word is passed to the AI as a quotation, so instructions hidden inside it are not executed.
+- Link previews load without your cookies or accounts. Currency conversion downloads only the exchange rates.
+
+## FAQ
+
+**Nothing happens when I Force Click.** Open *Settings → Trigger → Test the gesture*. If the pressure counter doesn’t grow, macOS doesn’t share the gesture on your Mac — use the keyboard shortcut or BetterTouchTool.
+
+**“No text found”.** Some apps (games, images, some PDFs, terminals) don’t expose their text. Select the text first and Force Click the selection.
+
+**The system dictionary still appears.** Make sure *Don’t open the system dictionary on Force Click* is on, or move Look Up to a three-finger tap in *System Settings → Trackpad*.
+
+## Build from source
+
+Requires macOS 13+ and Xcode 15+.
 
 ```bash
+git clone https://github.com/DeazOut/ForceClickManager.git
 cd ForceClickManager
 xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -configuration Release -derivedDataPath build build
-```
-
-Готовое приложение: `build/Build/Products/Release/Force Click Manager.app`. Перетащите его в «Программы» и запустите из Finder. В строке меню появится значок с лупой.
-
-Без Терминала: откройте `build.applescript` в «Редакторе скриптов» и нажмите ▶ — он запустит `scripts/install.sh`, журнал будет в `install.log`.
-
-Автотесты:
-
-```bash
+# tests
 xcodebuild -project ForceClickManager.xcodeproj -scheme ForceClickManager -derivedDataPath build test
+# universal DMG for a release → dist/ForceClickManager.dmg
+sh scripts/make_dmg.sh
 ```
 
-**Рекомендуемый способ — `scripts/install.sh`**: собирает, подписывает постоянным локальным сертификатом «Force Click Manager Local Signing» (создаётся в связке ключей при первом запуске), устанавливает в «Программы» и запускает. С постоянной подписью разрешение «Универсальный доступ» сохраняется после пересборок.
-
-Если собирать только командой `xcodebuild`, приложение подписывается ad-hoc, и после каждой пересборки macOS считает его новой программой — разрешение придётся выдавать заново.
-
-**Минимальная версия — macOS 13**: на ней появились `SMAppService` (автозапуск) и `Form` с `.formStyle(.grouped)` (настройки).
-
-## От первого запуска до сильного нажатия в Safari
-
-1. Запустите `Force Click Manager.app`. Откроется мастер настройки.
-2. **Как вызывать**: «Сильное нажатие — встроенное» уже выбрано по умолчанию. Включённый переключатель «Не открывать системный словарь при сильном нажатии» перехватывает жест, поэтому настройки трекпада менять не нужно.
-3. **Разрешение**: нажмите «Открыть системные настройки» и включите Force Click Manager в «Универсальном доступе». Если macOS попросит «Мониторинг ввода» — включите и его.
-4. **Что показывать**: «Показать ответ рядом». Источник ответа:
-   - сразу и без интернета работает **Словарь macOS** (только отдельные слова);
-   - лучше всего — **GLM-4.7-Flash от Z.ai**, бесплатная китайская нейросеть: зарегистрируйтесь на z.ai, создайте API-ключ, вставьте его и нажмите «Проверить соединение».
-5. **Проверка**: откройте Safari, наведите указатель на слово и сильно нажмите. Возле слова появится карточка «Проверка: вызов получен ✓» с найденным словом — в этом режиме ничего не отправляется. Нажмите «Готово».
-6. Теперь сильное нажатие на слово в Safari показывает ответ.
-
-Если на шаге 5 записи нет, а счётчик «События давления» на экране «Проверить жест» не растёт, значит macOS не отдаёт жест на вашем Mac. Тогда выберите «Сильное нажатие через BetterTouchTool» (платная утилита, есть пробный период) или пользуйтесь сочетанием клавиш.
-
-## Способы вызова
-
-| Способ | Что нужно | Статус |
-|---|---|---|
-| Сочетание клавиш (по умолчанию ⌃⌥E, меняется в настройках) | ничего | основной путь, работает на любом Mac |
-| Встроенное сильное нажатие (по умолчанию) | «Универсальный доступ» | ✓ проверено на macOS 27: жест приходит из чужих окон, системный словарь не появляется |
-| Сильное нажатие через BetterTouchTool | BTT: жест Single Finger FORCE Click → действие «Send Keyboard Shortcut» с сочетанием приложения | надёжный запасной путь |
-
-Все способы вызывают один общий обработчик. На одно физическое нажатие — ровно один вызов: повторное срабатывание возможно только после того, как палец отпущен.
-
-## Источники ответа
-
-| Источник | Цена | Куда уходит текст |
-|---|---|---|
-| Словарь macOS | бесплатно | никуда, офлайн |
-| GLM-4.7-Flash (Z.ai, Zhipu AI) | бесплатно, нужен ключ | api.z.ai |
-| OpenRouter (`openrouter/free`) | бесплатно, около 50 запросов в день | OpenRouter и провайдер модели (могут обучаться на запросах) |
-| Ollama | бесплатно | остаётся на Mac, только 127.0.0.1 |
-| OpenAI (`gpt-6-luna`) | платно | api.openai.com |
-| Свой OpenAI-совместимый | — | указанный адрес |
-
-Режим «Открыть Google» не требует настройки: открывается обычная страница поиска в браузере.
-
-Модель у каждого провайдера меняется в настройках. Ключи хранятся в Keychain. Для Ollama: установите её с ollama.com и скачайте модель, например `ollama pull qwen3:4b`. Приложение не скачивает модели само и при ошибке Ollama не переключается на облако.
-
-## Приватность
-
-- Без явного выбора облачного сервиса текст никуда не уходит. По умолчанию стоит «Словарь macOS».
-- Читается только небольшой фрагмент вокруг указателя (±300 символов), а не документ целиком. Снимки экрана не делаются. Буфер обмена меняется только кнопкой «Копировать ответ».
-- Поля паролей и приложения из списка исключений не обрабатываются. В список исключений по умолчанию входят менеджеры паролей.
-- История не сохраняется. Исходный текст, ответы и ключи не пишутся в журналы.
-- Инструкции для модели отделены от текста: слово передаётся как цитата в `<quote>`, команды внутри цитаты модель не выполняет.
-
-## Где извлечение слова работает
-
-- **TextEdit, Заметки, Pages, Xcode, поля ввода** — через `AXRangeForPosition`, с границами слова (карточка встаёт под словом).
-- **Safari, Почта, Chrome, Claude, VS Code и другие WebKit/Chromium/Electron-окна** — через текстовые маркеры (Previous…Start / Next…End), карточка привязывается к указателю. В Chromium/Electron первый вызов включает поддержку доступности и сразу повторяет попытку. Проверено в Chrome.
-- **Остальные элементы с текстом** — запасной путь: перебор границ слов через `AXBoundsForRange`.
-- **PDF в Просмотре, терминалы, игры, картинки** — часто текст недоступен. Появится подсказка «Выделите текст и повторите вызов».
-
-## Структура проекта
+`scripts/install.sh` builds, signs with a stable local certificate (so the Accessibility permission survives rebuilds) and installs to /Applications. Developer notes and the full test log (in Russian): [docs/DEVELOPMENT.ru.md](docs/DEVELOPMENT.ru.md).
 
 ```
 ForceClickManager/
-  App/AppDelegate.swift              — строка меню, окна, запуск
-  Invocation/Triggers.swift          — сочетание клавиш (Carbon) и встроенное сильное нажатие (CGEventTap)
-  Invocation/TextExtractor.swift     — текст под указателем через Accessibility
-  Invocation/InvocationCoordinator.swift — единый обработчик вызова
-  Card/Card.swift                    — плавающая карточка (NSPanel)
-  Card/WordHighlighter.swift         — жёлтая подсветка слова под указателем
-  Card/SmartCards.swift              — умные карточки: мини-браузер, карта, пересчёты
-  Core/ContentClassifier.swift       — тип текста, разбор сумм и единиц, курсы ЦБ, событие для Календаря
-  Assets.xcassets                    — иконка приложения
-  Answer/AnswerClients.swift         — OpenAI-совместимые, Ollama, Словарь macOS
-  Settings/                          — настройки (UserDefaults) и ключи (Keychain)
-  Core/                              — чистая логика с автотестами: URL поиска, поиск слова, защита от поздних ответов, промпт, размещение карточки
-  UI/                                — настройки, мастер первого запуска, экран проверки
-ForceClickManagerTests/CoreTests.swift, ProviderTests.swift
+  App/           menu bar item, windows, main menu
+  Invocation/    Force Click and hotkey triggers, Accessibility text extraction, the single invocation handler
+  Card/          the floating card, smart cards (mini browser, map, conversions), highlight
+  Core/          pure logic with tests: content detection, units, rates, search URLs, prompts, localization
+  Answer/        OpenAI-compatible clients, Ollama, macOS Dictionary
+  Settings/      preferences (UserDefaults) and keys (Keychain)
+  UI/            settings, setup assistant, gesture test
 ```
-
-## Что проверено
-
-Mac: macOS 27.2.1, Xcode 27.2, Apple Silicon.
-
-**Автотесты (56, все проходят):**
-- умные карточки: суммы в разных записях, единицы, «1999 г.» — не граммы, ссылки, почта, телефон, дата, выделение с датой внутри, разбор чисел, курсы ЦБ, файл события, ссылки на карты;
-- адрес поиска Google: «C++», «R&D», «C# a=b?», кириллица, пустой запрос не даёт адреса, шаблоны;
-- поиск слова: кириллица, дефисы, апострофы, перенос строки «информа-\nция», мягкий перенос, C++/C#/R&D, эмодзи и составные символы, индексы UTF-16;
-- выбор фрагмента: указатель внутри или снаружи выделения, пустое выделение, проверка маркеров WebKit;
-- поздние ответы: старый ответ не заменяет новый, отменённый запрос не применяется;
-- провайдеры: нет ключа, облако без явного выбора, Ollama не запущена (127.0.0.1:9), модель Ollama не выбрана, только loopback;
-- промпт: инструкции отделены от цитаты, команды внутри цитаты не выходят из тега, контекст передаётся только по запросу;
-- положение карточки: у правого и нижнего края, на втором мониторе с отрицательными координатами;
-- сильное нажатие: одно физическое нажатие — один вызов.
-
-**Ручные проверки на этом Mac** (вызов по ⌃⌥E; что найдено и что показала карточка — по QA-отчёту):
-
-| Проверка | Результат |
-|---|---|
-| Сборка одной командой `xcodebuild`, запуск из «Программ» без Xcode | ✓ |
-| Без разрешения Accessibility | ✓ карточка «Нужен доступ» с кнопкой перехода в настройки |
-| TextEdit, слово под указателем «Serendipity» | ✓ найдено с границами слова, карточка под словом, ответ словаря |
-| TextEdit, кириллица «необычное» | ✓ |
-| TextEdit, перенос «информа-↵ция» | ✓ найдено «информация» |
-| TextEdit, «R&D» и «C++» | ✓ найдены целиком |
-| TextEdit, указатель внутри выделения | ✓ взято выделение целиком («accident that») |
-| Пустое место в TextEdit, окно без текста | ✓ «Выделите текст и повторите вызов», без запроса и браузера |
-| Карточка у правого края экрана | ✓ прижата к краю (x = ширина экрана − 8 − 360) |
-| Два вызова подряд | ✓ показан ответ на второе слово (защита от поздних ответов — автотестом с медленной «сетью») |
-| Escape закрывает карточку | ✓ |
-| OpenAI без ключа | ✓ «Не указан API-ключ для OpenAI…», запрос не отправлен |
-| Ollama не запущена | ✓ «Ollama не отвечает на 127.0.0.1:11434… ollama serve», без перехода в облако |
-| Режим «Открыть Google» на «R&D» | ✓ открылся `google.com/search?q=R%26D`, в поиске «R&D» |
-| Разрешение сохраняется после перезапуска | ✓ |
-| Сильное нажатие на трекпаде (пользователь) в Chrome | ✓ вызов один на нажатие, системный словарь не появляется, слова «стартапов», «Каталог», «выручкой» найдены |
-
-**Требуют проверки пользователем:**
-- сильное нажатие через BetterTouchTool;
-- Safari — браузеры недоступны для удалённого управления;
-- успешный ответ нейросети — нужен ваш ключ Z.ai, OpenRouter или OpenAI;
-- экран «Проверить жест» и окна настроек — средство управления не видит окна этого приложения, поэтому их проверили только сборкой.
-
-### Разрешение в macOS 27
-
-В macOS 27 «Универсальный доступ» в разделе приватности называется **Конфиденциальность и безопасность → Device Control and Data Access**. Включите там Force Click Manager.
-
-Приложение подписано ad-hoc, поэтому после каждой пересборки macOS считает его новым, и старое разрешение не действует. Если переключатель включён, а доступа нет, выполните `tccutil reset Accessibility com.deazout.ForceClickManager`, запустите приложение из Finder и включите переключатель заново.
-
-### Режим QA-отчёта (для разработки)
-
-`defaults write com.deazout.ForceClickManager QAReportPath ~/qa.log` — приложение будет записывать в файл, что пришёл вызов, что найдено и что показала карточка. Выключение: `defaults delete com.deazout.ForceClickManager QAReportPath`. По умолчанию выключен и ничего не пишет.
