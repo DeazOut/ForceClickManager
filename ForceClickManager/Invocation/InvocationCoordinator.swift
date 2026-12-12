@@ -51,6 +51,7 @@ final class InvocationCoordinator {
     let extractor = TextExtractor()
     let card = CardController()
     let highlighter = WordHighlighter()
+    let toast = ToastController()
     private let sequencer = RequestSequencer()
 
     private var current: ExtractedText?
@@ -85,6 +86,7 @@ final class InvocationCoordinator {
         // Новый вызов отменяет предыдущую задачу.
         sequencer.cancel()
         highlighter.hide()
+        toast.hide()
         pendingSelection = nil
 
         let outcome = extractor.extract(atAX: axPoint, excluded: Set(settings.excludedBundleIDs))
@@ -107,13 +109,12 @@ final class InvocationCoordinator {
         case .ownApp, .excluded:
             card.close()
         case .secureField:
-            card.model.present(title: "Защищённое поле", subtitle: "",
-                               state: .info("Force Click Manager не читает поля паролей."))
-            card.show(anchor: pointerAnchor)
+            card.close()
+            toast.show("Поле пароля — Force Click Manager его не читает", near: mouse)
         case .nothing:
-            card.model.present(title: "Текст не найден", subtitle: "",
-                               state: .info("Выделите текст и повторите вызов."))
-            card.show(anchor: pointerAnchor)
+            // Нажатие мимо текста: без окна — короткая подсказка внизу экрана, исчезает сама.
+            card.close()
+            toast.show("Текст не найден — выделите его и нажмите ещё раз", near: mouse)
         case .selectionUnverified(let t):
             pendingSelection = t
             current = nil
@@ -139,12 +140,16 @@ final class InvocationCoordinator {
 
         // Тип текста определяется локально и мгновенно: ссылка, адрес, сумма, единицы, дата, телефон, почта.
         if settings.smartCards {
-            let detected = ContentClassifier.classify(text: t.text, context: t.context, range: t.rangeInContext, linkURL: t.linkURL)
-            QAReport.write("detected: \(detected)")
-            if presentSmart(detected, for: t) {
-                if let wordRect, t.linkURL == nil { highlighter.show(wordRect) }
+            let detection = ContentClassifier.detect(text: t.text, context: t.context, range: t.rangeInContext, linkURL: t.linkURL)
+            QAReport.write("detected: \(detection.content) range=\(detection.range.map { NSStringFromRange($0) } ?? "-")")
+            // Подсвечиваем и привязываем карточку ко всему найденному: «1 200 руб.», «12 декабря 2026 г.», адрес целиком.
+            let entity = entityRect(detection.range, in: t, word: wordRect)
+            if let entity { currentAnchor = entity }
+            if presentSmart(detection.content, for: t) {
+                if t.linkURL == nil, let r = entity ?? wordRect { highlighter.show(r) }
                 return
             }
+            currentAnchor = anchor
         }
 
         switch settings.resultMode {
@@ -224,7 +229,7 @@ final class InvocationCoordinator {
 
         case .date(let date, let tz, let hasTime, let text):
             let model = InfoCardModel(icon: "calendar", lines: Self.dateLines(date, sourceTZ: tz, hasTime: hasTime),
-                                      note: Self.relative(date))
+                                      note: DateText.relative(date, hasTime: hasTime))
             let title = t.sentence ?? text
             model.buttons = [
                 SmartButton(title: "В Календарь", systemImage: "calendar.badge.plus") { [weak self] in
@@ -343,11 +348,18 @@ final class InvocationCoordinator {
         return lines
     }
 
-    static func relative(_ date: Date) -> String {
-        let r = RelativeDateTimeFormatter()
-        r.locale = Locale(identifier: "ru_RU")
-        r.unitsStyle = .full
-        return r.localizedString(for: date, relativeTo: Date())
+    /// Рамка распознанного фрагмента. Только если он на той же строке, что и слово, — иначе подсвечиваем слово.
+    private func entityRect(_ range: NSRange?, in t: ExtractedText, word: CGRect?) -> CGRect? {
+        guard t.kind == .word, let range, let own = t.rangeInContext, range != own,
+              let ax = t.contextBounds?(range) else { return nil }
+        let r = CoordinateConverter.cocoaRect(fromAX: ax, primaryScreenHeight: primaryHeight)
+        if let word {
+            guard r.insetBy(dx: -2, dy: -2).intersects(word), r.height <= word.height * 1.8 else {
+                QAReport.write("entity rect отброшен: \(r) слово: \(word)")
+                return nil
+            }
+        }
+        return r
     }
 
     /// Подсвечиваем только слово (выделение и так видно), и только если известны его границы.

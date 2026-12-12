@@ -35,6 +35,9 @@ struct ExtractedText {
     var rangeInContext: NSRange? = nil
     /// Адрес ссылки, если указатель над ссылкой (AXLink → AXURL).
     var linkURL: URL? = nil
+    /// Границы любого фрагмента контекста (UTF-16) в координатах Accessibility — чтобы подсветить
+    /// «1 200 руб.» или «Большая Пироговская улица, 27» целиком, а не только слово под пальцем.
+    var contextBounds: ((NSRange) -> CGRect?)? = nil
 }
 
 enum ExtractionOutcome {
@@ -250,7 +253,8 @@ final class TextExtractor {
             text: match.text, kind: .word,
             anchorAX: bounds(el, global),
             sentence: SentenceFinder.sentence(in: text, containing: match.range),
-            app: app, method: "AXRangeForPosition", context: text, rangeInContext: match.range))
+            app: app, method: "AXRangeForPosition", context: text, rangeInContext: match.range,
+            contextBounds: { [weak self] r in self?.bounds(el, CFRange(location: windowStart + r.location, length: r.length)) }))
     }
 
     // MARK: - Веб-содержимое: WebKit (Safari, Почта) и Chromium/Electron (Chrome, Claude, VS Code)
@@ -319,9 +323,10 @@ final class TextExtractor {
             if let match = WordFinder.word(in: text, at: offset) {
                 return .text(ExtractedText(
                     text: match.text, kind: .word,
-                    anchorAX: wordBounds(host: host, marker: marker, offset: offset, match: match, in: text),
+                    anchorAX: rangeBounds(host: host, marker: marker, offset: offset, target: match.range, in: text),
                     sentence: SentenceFinder.sentence(in: text, containing: match.range),
-                    app: app, method: "текстовые маркеры: \(label)", context: text, rangeInContext: match.range))
+                    app: app, method: "текстовые маркеры: \(label)", context: text, rangeInContext: match.range,
+                    contextBounds: { [weak self] r in self?.rangeBounds(host: host, marker: marker, offset: offset, target: r, in: text) }))
             }
         }
 
@@ -365,15 +370,16 @@ final class TextExtractor {
             text: match.text, kind: .word,
             anchorAX: bounds(el, CFRange(location: match.range.location, length: match.range.length)),
             sentence: SentenceFinder.sentence(in: value, containing: match.range),
-            app: app, method: "AXBoundsForRange (перебор слов)", context: value, rangeInContext: match.range))
+            app: app, method: "AXBoundsForRange (перебор слов)", context: value, rangeInContext: match.range,
+            contextBounds: { [weak self] r in self?.bounds(el, CFRange(location: r.location, length: r.length)) }))
     }
 
-    /// Границы слова в веб-содержимом: от маркера под указателем шагаем назад к началу слова
-    /// и вперёд к концу, затем сверяем текст диапазона со словом. При расхождении — без границ.
-    private func wordBounds(host: AXUIElement, marker: CFTypeRef, offset: Int, match: WordMatch, in text: String) -> CGRect? {
-        let back = offset - match.range.location
-        let fwd = NSMaxRange(match.range) - offset
-        guard back >= 0, fwd >= 0, back + fwd <= 80 else { return nil }
+    /// Границы фрагмента в веб-содержимом: от маркера под указателем шагаем назад к началу фрагмента
+    /// и вперёд к концу, затем сверяем текст диапазона с ожидаемым. При расхождении — без границ.
+    private func rangeBounds(host: AXUIElement, marker: CFTypeRef, offset: Int, target: NSRange, in text: String) -> CGRect? {
+        let back = offset - target.location
+        let fwd = NSMaxRange(target) - offset
+        guard back >= 0, fwd >= 0, back + fwd <= 160 else { return nil }
         var s = marker
         for _ in 0..<back {
             guard let p = param(host, "AXPreviousTextMarkerForTextMarker", s) else { return nil }
@@ -385,10 +391,10 @@ final class TextExtractor {
             e = n
         }
         guard let r = param(host, "AXTextMarkerRangeForUnorderedTextMarkers", [s, e] as CFArray) else { return nil }
-        let expected = (text as NSString).substring(with: match.range).trimmingCharacters(in: .whitespacesAndNewlines)
-        if let got = (param(host, "AXStringForTextMarkerRange", r) as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
-           got != expected {
-            QAReport.write("wordBounds: текст диапазона не совпал со словом (\((got as NSString).length) vs \((expected as NSString).length))")
+        let squash = { (x: String) in x.components(separatedBy: .whitespacesAndNewlines).joined() }
+        let expected = squash((text as NSString).substring(with: target))
+        if let got = (param(host, "AXStringForTextMarkerRange", r) as? String).map(squash), got != expected {
+            QAReport.write("rangeBounds: текст диапазона не совпал (\((got as NSString).length) vs \((expected as NSString).length))")
             return nil
         }
         return rect(param(host, "AXBoundsForTextMarkerRange", r))

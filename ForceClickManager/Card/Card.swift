@@ -48,19 +48,11 @@ struct CardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(model.title)
-                    .font(.system(size: 15, weight: .semibold))
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 4)
-                Button { model.onAction(.close) } label: {
-                    Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
-                .help("Закрыть (Esc)")
-            }
+            // Без кнопки закрытия: карточка исчезает от щелчка мимо, Esc, ⌘Tab, прокрутки или смены рабочего стола.
+            Text(model.title)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(3)
+                .fixedSize(horizontal: false, vertical: true)
             if !model.subtitle.isEmpty {
                 Text(model.subtitle).font(.caption).foregroundStyle(.secondary)
             }
@@ -229,30 +221,140 @@ final class CardController {
         if wasVisible { onClose?() }
     }
 
+    private var shownAt = Date.distantPast
+    private var observers: [NSObjectProtocol] = []
+
+    /// Карточка живёт, пока она актуальна: любое действие «мимо» её убирает.
     private func installMonitors() {
+        shownAt = Date()
         guard monitors.isEmpty else { return }
-        // Escape, пока фокус в исходном приложении
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
-            if e.keyCode == 53 { DispatchQueue.main.async { self?.close() } }
+        let closeSoon: (String) -> Void = { [weak self] why in
+            DispatchQueue.main.async {
+                guard let self, self.isVisible else { return }
+                QAReport.write("card.dismiss: \(why)")
+                self.close()
+            }
+        }
+        // Клавиши в другом приложении: Esc закрывает; сочетания с ⌘ (⌘W, ⌘T, ⌘Q…) — тоже, ведь контекст уже другой.
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .keyDown, handler: { e in
+            if e.keyCode == 53 { closeSoon("esc") }
+            else if e.modifierFlags.contains(.command) { closeSoon("cmd-key") }
         }) { monitors.append(m) }
-        // Escape, если пользователь кликнул в карточку
+        // Escape, если пользователь щёлкнул в карточку
         if let m = NSEvent.addLocalMonitorForEvents(matching: .keyDown, handler: { [weak self] e in
             guard let self, e.window === self.panel, e.keyCode == 53 else { return e }
             self.close()
             return nil
         }) { monitors.append(m) }
-        // Клик снаружи
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { [weak self] _ in
-            DispatchQueue.main.async { self?.close() }
+        // Щелчок или касание трекпада в любом месте вне карточки
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown], handler: { _ in
+            closeSoon("click-outside")
         }) { monitors.append(m) }
         if let m = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown], handler: { [weak self] e in
             if let self, e.window !== self.panel { self.close() }
             return e
         }) { monitors.append(m) }
+        // Прокрутка в другом приложении: текст уехал, подсветка и карточка больше не на месте.
+        // Первые полсекунды игнорируем — это может быть инерция прокрутки до нажатия.
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] e in
+            guard let self, Date().timeIntervalSince(self.shownAt) > 0.5,
+                  abs(e.scrollingDeltaY) + abs(e.scrollingDeltaX) > 2, e.momentumPhase.isEmpty else { return }
+            closeSoon("scroll")
+        }) { monitors.append(m) }
+
+        // ⌘Tab, щелчок в Dock, переход в другое приложение, смена рабочего стола, сон экрана.
+        let ws = NSWorkspace.shared.notificationCenter
+        let names: [(Notification.Name, String)] = [
+            (NSWorkspace.didActivateApplicationNotification, "app-switch"),
+            (NSWorkspace.activeSpaceDidChangeNotification, "space-change"),
+            (NSWorkspace.screensDidSleepNotification, "screen-sleep"),
+            (NSWorkspace.sessionDidResignActiveNotification, "session-switch"),
+        ]
+        for (name, why) in names {
+            observers.append(ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                guard let self, Date().timeIntervalSince(self.shownAt) > 0.25 else { return }
+                closeSoon(why)
+            })
+        }
     }
 
     private func removeMonitors() {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors.removeAll()
+        observers.forEach { NSWorkspace.shared.notificationCenter.removeObserver($0) }
+        observers.removeAll()
+    }
+}
+
+/// Короткая подсказка внизу экрана («Текст не найден…»). Не перехватывает мышь, исчезает сама.
+final class ToastController {
+    private var panel: NSPanel?
+    private var label: NSTextField?
+    private var hideWork: DispatchWorkItem?
+
+    private func ensurePanel() -> NSPanel {
+        if let panel { return panel }
+        let p = NSPanel(contentRect: .zero, styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+        p.isFloatingPanel = true
+        p.level = .statusBar
+        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        p.ignoresMouseEvents = true
+        p.hidesOnDeactivate = false
+        p.isOpaque = false
+        p.backgroundColor = .clear
+        p.hasShadow = true
+        p.isReleasedWhenClosed = false
+
+        let effect = NSVisualEffectView()
+        effect.material = .hudWindow
+        effect.blendingMode = .behindWindow
+        effect.state = .active
+        effect.wantsLayer = true
+        effect.layer?.cornerRadius = 10
+        effect.layer?.masksToBounds = true
+
+        let l = NSTextField(labelWithString: "")
+        l.font = .systemFont(ofSize: 13, weight: .medium)
+        l.textColor = .labelColor
+        l.alignment = .center
+        l.translatesAutoresizingMaskIntoConstraints = false
+        effect.addSubview(l)
+        NSLayoutConstraint.activate([
+            l.centerXAnchor.constraint(equalTo: effect.centerXAnchor),
+            l.centerYAnchor.constraint(equalTo: effect.centerYAnchor),
+        ])
+        p.contentView = effect
+        panel = p
+        label = l
+        return p
+    }
+
+    /// near — точка вызова в координатах AppKit: подсказка появится внизу того же экрана.
+    func show(_ text: String, near point: CGPoint, seconds: Double = 1.8) {
+        hideWork?.cancel()
+        let p = ensurePanel()
+        label?.stringValue = text
+        let textSize = label?.intrinsicContentSize ?? CGSize(width: 300, height: 16)
+        let size = CGSize(width: ceil(textSize.width) + 32, height: 34)
+        let screen = NSScreen.screens.first { $0.frame.contains(point) } ?? NSScreen.main ?? NSScreen.screens.first
+        let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        p.setFrame(CGRect(x: visible.midX - size.width / 2, y: visible.minY + 48, width: size.width, height: size.height).integral, display: true)
+        p.alphaValue = 0
+        p.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { $0.duration = 0.15; p.animator().alphaValue = 1 }
+        QAReport.write("toast: \(text)")
+        let work = DispatchWorkItem { [weak self] in
+            guard let p = self?.panel else { return }
+            NSAnimationContext.runAnimationGroup({ $0.duration = 0.25; p.animator().alphaValue = 0 },
+                                                completionHandler: { p.orderOut(nil) })
+        }
+        hideWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
+    }
+
+    func hide() {
+        hideWork?.cancel()
+        hideWork = nil
+        panel?.orderOut(nil)
     }
 }

@@ -21,9 +21,9 @@ final class ContentClassifierTests: XCTestCase {
     func testMeasurement() {
         XCTAssertEqual(classify("72", in: "It is 72°F outside"), .measurement(value: 72, unit: "F", text: "72°F"))
         XCTAssertEqual(classify("5", in: "I ran 5 miles today"), .measurement(value: 5, unit: "mi", text: "5 miles"))
-        XCTAssertEqual(UnitsConverter.convert(value: 72, unit: "F"), ["72 °F = 22,2 °C"])
-        XCTAssertEqual(UnitsConverter.convert(value: 5, unit: "mi"), ["5 mi = 8,05 км"])
-        XCTAssertEqual(UnitsConverter.convert(value: 10, unit: "lb"), ["10 lb = 4,54 кг"])
+        XCTAssertEqual(UnitsConverter.convert(value: 72, unit: "F").first, "72 °F = 22,2 °C")
+        XCTAssertEqual(UnitsConverter.convert(value: 5, unit: "mi").first, "5 mi = 8,05 км")
+        XCTAssertEqual(UnitsConverter.convert(value: 10, unit: "lb").first, "10 lb = 4,54 кг")
     }
 
     func testYearIsNotGrams() {
@@ -82,8 +82,9 @@ final class ContentClassifierTests: XCTestCase {
         XCTAssertEqual(parsed?.date, "2026-12-12")
         XCTAssertEqual(parsed?.rates["JPY"], 0.6)
         let usd = CurrencyRates.lines(amount: 49, currency: "USD", rates: parsed!.rates)
-        XCTAssertEqual(usd.count, 1)
-        XCTAssertTrue(usd[0].hasPrefix("49 USD ≈ "))
+        XCTAssertEqual(usd.count, 2) // ₽ и € (фунта и юаня в этих тестовых курсах нет)
+        XCTAssertTrue(usd[0].hasPrefix("49 $ ≈ "))
+        XCTAssertTrue(usd[0].hasSuffix("₽"))
         XCTAssertTrue(["4434", "4435"].contains(usd[0].components(separatedBy: "≈")[1].filter(\.isNumber)))
         XCTAssertEqual(CurrencyRates.lines(amount: 1000, currency: "RUB", rates: parsed!.rates).count, 2)
     }
@@ -101,5 +102,92 @@ final class ContentClassifierTests: XCTestCase {
                        "https://yandex.ru/maps/?text=%D0%A2%D0%B2%D0%B5%D1%80%D1%81%D0%BA%D0%B0%D1%8F%207")
         XCTAssertEqual(MapLinks.google("R&D Center")?.absoluteString,
                        "https://www.google.com/maps/search/?api=1&query=R%26D%20Center")
+    }
+
+    // MARK: - Фрагмент целиком
+
+    private func detect(_ word: String, in ctx: String) -> Detection {
+        let r = (ctx as NSString).range(of: word)
+        return ContentClassifier.detect(text: word, context: ctx, range: r)
+    }
+
+    private func plainSpaces(_ s: String) -> String {
+        s.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ")
+    }
+
+    private func sub(_ ctx: String, _ r: NSRange?) -> String? {
+        r.map { (ctx as NSString).substring(with: $0) }
+    }
+
+    func testDetectionRangeCoversWholeEntity() {
+        let money = "Цена 1 200 руб. за штуку"
+        XCTAssertEqual(sub(money, detect("200", in: money).range), "1 200 руб.")
+        let miles = "I ran 5 miles today"
+        XCTAssertEqual(sub(miles, detect("miles", in: miles).range), "5 miles")
+        let date = "Встреча 12 декабря 2026 г. в офисе"
+        let d = detect("декабря", in: date)
+        if case .date(_, _, let hasTime, _) = d.content { XCTAssertFalse(hasTime) } else { XCTFail("date: \(d.content)") }
+        XCTAssertEqual(sub(date, d.range), "12 декабря 2026 г.")
+    }
+
+    func testRussianAddressWithAdjective() {
+        let ctx = "Большая Пироговская улица, 27"
+        for word in ["Большая", "Пироговская", "27"] {
+            let d = detect(word, in: ctx)
+            XCTAssertEqual(d.content, .address("Большая Пироговская улица, 27"), word)
+            XCTAssertEqual(sub(ctx, d.range), "Большая Пироговская улица, 27", word)
+        }
+        let other = "Офис: Москва, ул. Ленина, д. 5 к2, вход со двора"
+        XCTAssertEqual(detect("Ленина", in: other).content, .address("Москва, ул. Ленина, д. 5 к2"))
+        XCTAssertEqual(detect("Ленинский", in: "Ленинский проспект, 32А").content, .address("Ленинский проспект, 32А"))
+        // Без номера дома и просто слова — не адрес.
+        XCTAssertEqual(detect("улица", in: "Эта улица очень тихая"), Detection(content: .plain, range: nil))
+    }
+
+    func testPressureSpeedAndMoreUnits() {
+        let ctx = "3,6 бар — это давление 360 кПа (или 0,36 МПа)."
+        XCTAssertEqual(detect("360", in: ctx).content, .measurement(value: 360, unit: "kPa", text: "360 кПа"))
+        XCTAssertEqual(detect("кПа", in: ctx).content, .measurement(value: 360, unit: "kPa", text: "360 кПа"))
+        XCTAssertEqual(classify("3", in: ctx), .measurement(value: 3.6, unit: "bar", text: "3,6 бар"))
+        XCTAssertEqual(classify("МПа", in: ctx), .measurement(value: 0.36, unit: "MPa", text: "0,36 МПа"))
+        let kpa = UnitsConverter.convert(value: 360, unit: "kPa").map(plainSpaces)
+        XCTAssertTrue(kpa.contains("360 кПа = 3,6 бар"), "\(kpa)")
+        XCTAssertTrue(kpa.contains { $0.hasSuffix("psi") })
+        XCTAssertTrue(kpa.contains { $0.hasSuffix("атм") })
+        XCTAssertFalse(kpa.contains { $0.hasSuffix(" Па") }) // 360 000 Па — слишком крупно, не показываем
+        XCTAssertLessThanOrEqual(kpa.count, 6)
+
+        XCTAssertEqual(classify("60", in: "ехал 60 км/ч по городу"), .measurement(value: 60, unit: "km/h", text: "60 км/ч"))
+        let kmh = UnitsConverter.convert(value: 60, unit: "km/h")
+        XCTAssertEqual(kmh.first, "60 км/ч = 16,7 м/с")
+        XCTAssertTrue(kmh.contains("60 км/ч = 37,3 mph"))
+        XCTAssertEqual(classify("120", in: "давление 120 мм рт. ст. в норме"), .measurement(value: 120, unit: "mmHg", text: "120 мм рт. ст."))
+        XCTAssertEqual(classify("150", in: "двигатель 150 л.с. и полный привод"), .measurement(value: 150, unit: "ps", text: "150 л.с."))
+        XCTAssertEqual(classify("6", in: "участок 6 соток у леса"), .measurement(value: 6, unit: "ar", text: "6 соток"))
+        XCTAssertEqual(classify("1", in: "трасса 1 200 км до моря"), .measurement(value: 1200, unit: "km", text: "1 200 км"))
+        XCTAssertEqual(UnitsConverter.convert(value: 0, unit: "C"), ["0 °C = 32 °F", "0 °C = 273 K"])
+        // Не единицы: «3 млн» — деньги или число, «в 5 минут» — не метры.
+        XCTAssertEqual(classify("5", in: "осталось 5 мест в зале"), .plain)
+    }
+
+    func testCurrencyToAllMajors() {
+        let rates: [String: Double] = ["RUB": 1, "USD": 80, "EUR": 90, "GBP": 100, "CNY": 11]
+        let usd = CurrencyRates.lines(amount: 100, currency: "USD", rates: rates).map(plainSpaces)
+        XCTAssertEqual(usd, ["100 $ ≈ 8 000 ₽", "100 $ ≈ 88,9 €", "100 $ ≈ 80 £", "100 $ ≈ 727 CN¥"])
+        XCTAssertEqual(CurrencyRates.lines(amount: 1000, currency: "RUB", rates: rates).count, 4)
+        XCTAssertEqual(CurrencyRates.lines(amount: 10, currency: "KZT", rates: rates), [])
+        XCTAssertEqual(CurrencyRates.lines(amount: 10, currency: "KZT", rates: rates.merging(["KZT": 0.16]) { a, _ in a }).count, 5)
+    }
+
+    func testRelativeDateWithoutTime() {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Europe/Moscow")!
+        let now = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 21, minute: 44))!
+        let noon = cal.date(from: DateComponents(year: 2026, month: 12, day: 12, hour: 12))!
+        XCTAssertEqual(DateText.relative(noon, hasTime: false, now: now, calendar: cal), "сегодня")
+        let in3 = cal.date(from: DateComponents(year: 2026, month: 12, day: 15, hour: 12))!
+        XCTAssertEqual(DateText.relative(in3, hasTime: false, now: now, calendar: cal), "через 3 дня")
+        let tomorrow = cal.date(from: DateComponents(year: 2026, month: 12, day: 13, hour: 12))!
+        XCTAssertEqual(DateText.relative(tomorrow, hasTime: false, now: now, calendar: cal), "завтра")
     }
 }

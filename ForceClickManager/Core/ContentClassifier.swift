@@ -12,13 +12,23 @@ enum DetectedContent: Equatable {
     case plain
 }
 
+/// Результат распознавания и положение найденного в контексте (UTF-16) — чтобы подсветить фрагмент целиком.
+struct Detection: Equatable {
+    let content: DetectedContent
+    let range: NSRange?
+}
+
 enum ContentClassifier {
     /// text — найденное слово или выделение; context и range — текст вокруг и положение слова в нём (UTF-16).
     static func classify(text: String, context: String? = nil, range: NSRange? = nil, linkURL: URL? = nil) -> DetectedContent {
+        detect(text: text, context: context, range: range, linkURL: linkURL).content
+    }
+
+    static func detect(text: String, context: String? = nil, range: NSRange? = nil, linkURL: URL? = nil) -> Detection {
         if let url = linkURL, let scheme = url.scheme?.lowercased() {
-            if scheme == "http" || scheme == "https" { return .link(url) }
-            if scheme == "mailto" { return .email(String(url.absoluteString.dropFirst("mailto:".count))) }
-            if scheme == "tel" { return .phone(String(url.absoluteString.dropFirst("tel:".count))) }
+            if scheme == "http" || scheme == "https" { return Detection(content: .link(url), range: nil) }
+            if scheme == "mailto" { return Detection(content: .email(String(url.absoluteString.dropFirst("mailto:".count))), range: nil) }
+            if scheme == "tel" { return Detection(content: .phone(String(url.absoluteString.dropFirst("tel:".count))), range: nil) }
         }
 
         let ctx: String
@@ -33,7 +43,8 @@ enum ContentClassifier {
             target = NSRange(location: 0, length: (text as NSString).length)
             isSelection = true
         }
-        guard target.length > 0 else { return .plain }
+        let plain = Detection(content: .plain, range: nil)
+        guard target.length > 0 else { return plain }
 
         /// Для выделения тип засчитывается, только если найденное занимает почти всё выделение.
         func covers(_ r: NSRange) -> Bool {
@@ -46,45 +57,92 @@ enum ContentClassifier {
         }
 
         let ns = ctx as NSString
+        func trimmed(_ r: NSRange) -> (String, NSRange) {
+            var r = r
+            while r.length > 0, let c = ns.substring(with: NSRange(location: r.location, length: 1)).unicodeScalars.first,
+                  CharacterSet.whitespacesAndNewlines.contains(c) { r.location += 1; r.length -= 1 }
+            while r.length > 0, let c = ns.substring(with: NSRange(location: NSMaxRange(r) - 1, length: 1)).unicodeScalars.first,
+                  CharacterSet.whitespacesAndNewlines.contains(c) { r.length -= 1 }
+            return (ns.substring(with: r), r)
+        }
+
+        var candidates: [(priority: Int, range: NSRange, content: DetectedContent)] = []
         let types: NSTextCheckingResult.CheckingType = [.link, .phoneNumber, .address, .date]
         if let detector = try? NSDataDetector(types: types.rawValue) {
-            let matches = detector.matches(in: ctx, range: NSRange(location: 0, length: ns.length)).filter { covers($0.range) }
-            let ranked = matches.sorted { priority($0) < priority($1) }
-            for m in ranked {
-                let s = ns.substring(with: m.range).trimmingCharacters(in: .whitespacesAndNewlines)
+            for m in detector.matches(in: ctx, range: NSRange(location: 0, length: ns.length)) {
                 switch m.resultType {
                 case .link:
-                    guard let url = m.url, let scheme = url.scheme?.lowercased() else { continue }
-                    if scheme == "mailto" { return .email(String(url.absoluteString.dropFirst("mailto:".count))) }
-                    if (scheme == "http" || scheme == "https") && s.contains(".") { return .link(url) }
+                    let (s, r) = trimmed(m.range)
+                    guard covers(r), let url = m.url, let scheme = url.scheme?.lowercased() else { continue }
+                    if scheme == "mailto" { candidates.append((0, r, .email(String(url.absoluteString.dropFirst("mailto:".count))))) }
+                    else if (scheme == "http" || scheme == "https") && s.contains(".") { candidates.append((0, r, .link(url))) }
                 case .phoneNumber:
-                    let digits = s.filter(\.isNumber)
-                    if digits.count >= 7 { return .phone(m.phoneNumber ?? s) }
+                    let (s, r) = trimmed(m.range)
+                    guard covers(r), s.filter(\.isNumber).count >= 7 else { continue }
+                    candidates.append((1, r, .phone(m.phoneNumber ?? s)))
                 case .address:
-                    if s.count >= 8 { return .address(s) }
+                    let (s, r) = trimmed(extendAddressBackward(m.range, in: ns))
+                    guard covers(r), s.count >= 8 else { continue }
+                    candidates.append((2, r, .address(s)))
                 case .date:
-                    guard let date = m.date, isMeaningfulDate(s) else { continue }
-                    let hasTime = s.contains(":") || s.range(of: "\\b(am|pm|a\\.m\\.|p\\.m\\.)\\b", options: [.regularExpression, .caseInsensitive]) != nil
-                    return .date(date, m.timeZone, hasTime: hasTime, text: s)
+                    let (s0, r0) = trimmed(m.range)
+                    guard covers(r0), let date = m.date, isMeaningfulDate(s0) else { continue }
+                    let (s, r) = trimmed(extendDateYearSuffix(r0, in: ns))
+                    let hasTime = s0.contains(":") || s0.range(of: "\\b(am|pm|a\\.m\\.|p\\.m\\.)\\b", options: [.regularExpression, .caseInsensitive]) != nil
+                    candidates.append((3, r, .date(date, m.timeZone, hasTime: hasTime, text: s)))
                 default:
                     continue
                 }
             }
         }
+        // Российские адреса («Большая Пироговская улица, 27», «ул. Ленина, 5») детектор macOS часто режет или не видит.
+        for r in russianAddressRanges(in: ctx) where covers(r) {
+            let (s, tr) = trimmed(r)
+            candidates.append((2, tr, .address(s)))
+        }
+        if let best = candidates.min(by: { a, b in
+            a.priority != b.priority ? a.priority < b.priority : a.range.length > b.range.length
+        }) {
+            return Detection(content: best.content, range: best.range)
+        }
 
         if let money = findMoney(in: ctx, covering: covers) { return money }
         if let measure = findMeasurement(in: ctx, covering: covers) { return measure }
-        return .plain
+        return plain
     }
 
-    private static func priority(_ m: NSTextCheckingResult) -> Int {
-        switch m.resultType {
-        case .link: return 0
-        case .phoneNumber: return 1
-        case .address: return 2
-        case .date: return 3
-        default: return 9
+    // MARK: - Адреса
+
+    /// «Пироговская улица, 27» → «Большая Пироговская улица, 27»: детектор отбрасывает прилагательные перед названием.
+    static func extendAddressBackward(_ r: NSRange, in ns: NSString) -> NSRange {
+        let before = ns.substring(to: r.location)
+        let re = try! NSRegularExpression(pattern: "(?:(?<![\\p{L}])[А-ЯЁ][а-яё]*(?:ая|яя|ий|ый|ой|ое|ее|ые|ие)\\s){1,2}$")
+        guard let m = re.firstMatch(in: before, range: NSRange(location: 0, length: (before as NSString).length)) else { return r }
+        return NSRange(location: m.range.location, length: NSMaxRange(r) - m.range.location)
+    }
+
+    private static let streetTypes = "(?i:улица|ул\\.|проспект|просп\\.|пр-т|переулок|пер\\.|шоссе|бульвар|б-р|набережная|наб\\.|площадь|пл\\.|проезд|тупик|аллея|линия)"
+    private static let house = "(?:,\\s?|\\s)(?:(?i:д\\.|дом)\\s?)?\\d{1,4}[а-яА-Я]?(?![\\p{L}\\d])(?:(?:,\\s?|\\s)?(?:к\\d+|(?i:корп\\.?|корпус|стр\\.?|строение)\\s?\\d+))*"
+
+    static func russianAddressRanges(in ctx: String) -> [NSRange] {
+        let full = NSRange(location: 0, length: (ctx as NSString).length)
+        let cityPrefix = "(?:(?:г\\.\\s?|город\\s)?[А-ЯЁ][а-яё-]+,\\s?)?"
+        let typeFirst = "(?<![\\p{L}])\(cityPrefix)\(streetTypes)\\s[А-ЯЁ0-9][\\p{L}\\d-]*(?:\\s[А-ЯЁ][\\p{L}-]*){0,2}\(house)"
+        let nameFirst = "(?<![\\p{L}\\d-])(?:[А-ЯЁ0-9][\\p{L}\\d-]*\\s){1,3}\(streetTypes)\(house)"
+        var out: [NSRange] = []
+        for p in [typeFirst, nameFirst] {
+            let re = try! NSRegularExpression(pattern: p)
+            out += re.matches(in: ctx, range: full).map(\.range)
         }
+        return out
+    }
+
+    /// «12 декабря 2026» + « г.» / « года» — подсвечиваем дату вместе с «г.».
+    static func extendDateYearSuffix(_ r: NSRange, in ns: NSString) -> NSRange {
+        let rest = ns.substring(from: NSMaxRange(r))
+        let re = try! NSRegularExpression(pattern: "^\\s?(?:г\\.|года|год)(?![\\p{L}])")
+        guard let m = re.firstMatch(in: rest, range: NSRange(location: 0, length: (rest as NSString).length)) else { return r }
+        return NSRange(location: r.location, length: r.length + m.range.length)
     }
 
     /// «2026» или «12» — не дата; «12 марта», «12.03.2026», «15:00», «tomorrow at 3pm» — дата.
@@ -166,7 +224,7 @@ enum ContentClassifier {
     private static let symbols = "\\$|€|£|¥|₽|₸|₴|₺"
     private static let words = "usd|eur|gbp|jpy|cny|rmb|rub|kzt|uah|byn|try|aed|chf|us\\$|dollars?|euros?|bucks|долл(?:\\.|ар(?:ов|а|ы)?)?|евро|фунт(?:ов|а)?|юан(?:ей|я|ь)|руб(?:\\.|л(?:ей|я|ь))?|р\\.|тенге|грн|гривен|гривн[аы]|лир[аы]?|дирхам(?:ов|а)?|франк(?:ов|а)?"
 
-    static func findMoney(in ctx: String, covering: (NSRange) -> Bool) -> DetectedContent? {
+    static func findMoney(in ctx: String, covering: (NSRange) -> Bool) -> Detection? {
         let ns = ctx as NSString
         let full = NSRange(location: 0, length: ns.length)
         let prefix = try! NSRegularExpression(pattern: "(?<![\\p{L}\\d])(\(symbols)|(?:\(words))\\s)\\s?\(num)\(mult)", options: [.caseInsensitive])
@@ -175,57 +233,47 @@ enum ContentClassifier {
             guard let cur = currencyCode(ns.substring(with: m.range(at: 1))),
                   let v = parseNumber(ns.substring(with: m.range(at: 2))) else { continue }
             let k = m.range(at: 3).location != NSNotFound ? multiplier(ns.substring(with: m.range(at: 3))) : 1
-            return .money(amount: v * k, currency: cur, text: ns.substring(with: m.range).trimmingCharacters(in: .whitespaces))
+            return Detection(content: .money(amount: v * k, currency: cur, text: ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)), range: m.range)
         }
         for m in suffix.matches(in: ctx, range: full) where covering(m.range) {
             guard let cur = currencyCode(ns.substring(with: m.range(at: 3))),
                   let v = parseNumber(ns.substring(with: m.range(at: 1))) else { continue }
             let k = m.range(at: 2).location != NSNotFound ? multiplier(ns.substring(with: m.range(at: 2))) : 1
-            return .money(amount: v * k, currency: cur, text: ns.substring(with: m.range).trimmingCharacters(in: .whitespaces))
+            return Detection(content: .money(amount: v * k, currency: cur, text: ns.substring(with: m.range).trimmingCharacters(in: .whitespaces)), range: m.range)
         }
         return nil
     }
 
     // MARK: - Единицы измерения
 
-    /// Канонические обозначения единиц, которые умеет пересчитывать UnitsConverter.
+    /// Канонический код единицы по написанию в тексте («кПа», «km/h», «мм рт. ст.»…).
     static func canonicalUnit(_ token: String) -> String? {
-        let t = token.lowercased().replacingOccurrences(of: " ", with: "")
-        switch t {
-        case "°f", "ºf", "degreesf", "degreef", "fahrenheit", "°фаренгейта", "фаренгейта": return "F"
-        case "°c", "ºc", "°с", "ºс", "degreesc", "celsius", "°цельсия", "цельсия": return "C"
-        case "mi", "mile", "miles", "миля", "мили", "миль": return "mi"
-        case "ft", "foot", "feet", "фут", "фута", "футов": return "ft"
-        case "inch", "inches", "″", "\"", "дюйм", "дюйма", "дюймов": return "in"
-        case "yd", "yard", "yards", "ярд", "ярда", "ярдов": return "yd"
-        case "lb", "lbs", "pound", "pounds": return "lb"
-        case "oz", "ounce", "ounces", "унция", "унции", "унций": return "oz"
-        case "gal", "gallon", "gallons", "галлон", "галлона", "галлонов": return "gal"
-        case "floz", "fl.oz", "fl.oz.": return "floz"
-        case "mph": return "mph"
-        case "km", "км": return "km"
-        case "m", "м": return "m"
-        case "cm", "см": return "cm"
-        case "kg", "кг": return "kg"
-        case "g", "г", "гр", "гр.": return "g"
-        case "km/h", "kmh", "км/ч": return "km/h"
-        case "l", "л", "литр", "литра", "литров", "liter", "liters", "litre", "litres": return "l"
-        default: return nil
-        }
+        UnitsConverter.aliasToCode[UnitsConverter.normalize(token)]
     }
 
-    private static let unitPattern = "°\\s?[FCС]|º\\s?[FCС]|degrees?\\s?[FC]|fahrenheit|celsius|°?\\s?(?:фаренгейта|цельсия)|fl\\.?\\s?oz\\.?|mph|km/h|км/ч|miles?|mi|feet|foot|ft|inch(?:es)?|″|yards?|yd|lbs?|pounds?|ounces?|oz|gallons?|gal|km|км|cm|см|kg|кг|мил[ьяи]|фут(?:ов|а)?|дюйм(?:ов|а)?|ярд(?:ов|а)?|унци[йия]|галлон(?:ов|а)?|литр(?:ов|а)?|liters?|litres?|m|м|g|г|л|l"
+    private static let unitPattern: String = {
+        let raw = UnitsConverter.table.flatMap(\.aliases).sorted { $0.count > $1.count }
+        return raw.map { alias in
+            alias.map { ch -> String in
+                if ch == " " { return "\\s?" }
+                return NSRegularExpression.escapedPattern(for: String(ch))
+            }.joined()
+        }.joined(separator: "|")
+    }()
 
-    static func findMeasurement(in ctx: String, covering: (NSRange) -> Bool) -> DetectedContent? {
+    private static let measurementRegex = try! NSRegularExpression(
+        pattern: "(?<![\\p{L}\\d.,])(-?\\d{1,3}(?:[\\u00A0\\u202F ]\\d{3})+(?:[.,]\\d+)?|-?\\d+(?:[.,]\\d+)?)\\s?(\(unitPattern))(?![\\p{L}\\d])",
+        options: [.caseInsensitive])
+
+    static func findMeasurement(in ctx: String, covering: (NSRange) -> Bool) -> Detection? {
         let ns = ctx as NSString
-        let re = try! NSRegularExpression(pattern: "(?<![\\p{L}\\d.,])(-?\\d+(?:[.,]\\d+)?)\\s?(\(unitPattern))(?![\\p{L}\\d])", options: [.caseInsensitive])
-        for m in re.matches(in: ctx, range: NSRange(location: 0, length: ns.length)) where covering(m.range) {
+        for m in measurementRegex.matches(in: ctx, range: NSRange(location: 0, length: ns.length)) where covering(m.range) {
             let token = ns.substring(with: m.range(at: 2))
             guard let v = parseNumber(ns.substring(with: m.range(at: 1))),
                   let unit = canonicalUnit(token) else { continue }
             // «1999 г.» — это год, а не граммы.
             if token.lowercased().hasPrefix("г"), v >= 1000, v <= 2200, v == v.rounded() { continue }
-            return .measurement(value: v, unit: unit, text: ns.substring(with: m.range))
+            return Detection(content: .measurement(value: v, unit: unit, text: ns.substring(with: m.range)), range: m.range)
         }
         return nil
     }
@@ -234,29 +282,142 @@ enum ContentClassifier {
 // MARK: - Пересчёт единиц
 
 enum UnitsConverter {
-    /// Строки результата: «72 °F = 22,2 °C». Имперские единицы переводятся в метрические и наоборот.
-    static func convert(value v: Double, unit: String) -> [String] {
-        func f(_ x: Double) -> String { format(x) }
-        switch unit {
-        case "F": return ["\(f(v)) °F = \(f((v - 32) * 5 / 9)) °C"]
-        case "C": return ["\(f(v)) °C = \(f(v * 9 / 5 + 32)) °F"]
-        case "mi": return ["\(f(v)) mi = \(f(v * 1.609344)) км"]
-        case "ft": return ["\(f(v)) ft = \(f(v * 0.3048)) м"]
-        case "in": return ["\(f(v)) in = \(f(v * 2.54)) см"]
-        case "yd": return ["\(f(v)) yd = \(f(v * 0.9144)) м"]
-        case "lb": return ["\(f(v)) lb = \(f(v * 0.45359237)) кг"]
-        case "oz": return ["\(f(v)) oz = \(f(v * 28.349523125)) г"]
-        case "gal": return ["\(f(v)) gal (US) = \(f(v * 3.785411784)) л"]
-        case "floz": return ["\(f(v)) fl oz = \(f(v * 29.5735295625)) мл"]
-        case "mph": return ["\(f(v)) mph = \(f(v * 1.609344)) км/ч"]
-        case "km": return ["\(f(v)) км = \(f(v / 1.609344)) mi"]
-        case "m": return ["\(f(v)) м = \(f(v / 0.3048)) ft"]
-        case "cm": return ["\(f(v)) см = \(f(v / 2.54)) in"]
-        case "kg": return ["\(f(v)) кг = \(f(v / 0.45359237)) lb"]
-        case "g": return ["\(f(v)) г = \(f(v / 28.349523125)) oz"]
-        case "km/h": return ["\(f(v)) км/ч = \(f(v / 1.609344)) mph"]
-        case "l": return ["\(f(v)) л = \(f(v / 3.785411784)) gal (US)"]
-        default: return []
+    enum Category { case temperature, length, mass, speed, pressure, volume, area, power, energy }
+
+    struct Unit {
+        let code: String
+        let category: Category
+        /// Множитель к базовой единице категории (м, кг, м/с, Па, л, м², Вт, Дж). Для температуры не используется.
+        let factor: Double
+        let symbol: String
+        let aliases: [String]
+    }
+
+    static let table: [Unit] = [
+        Unit(code: "C", category: .temperature, factor: 1, symbol: "°C", aliases: ["°C", "ºC", "°С", "ºС", "degrees C", "degree C", "celsius", "° цельсия", "цельсия"]),
+        Unit(code: "F", category: .temperature, factor: 1, symbol: "°F", aliases: ["°F", "ºF", "degrees F", "degree F", "fahrenheit", "° фаренгейта", "фаренгейта"]),
+        Unit(code: "K", category: .temperature, factor: 1, symbol: "K", aliases: ["kelvin", "кельвин", "кельвинов"]),
+
+        Unit(code: "km", category: .length, factor: 1000, symbol: "км", aliases: ["km", "км", "километр", "километра", "километров"]),
+        Unit(code: "m", category: .length, factor: 1, symbol: "м", aliases: ["m", "м", "метр", "метра", "метров"]),
+        Unit(code: "cm", category: .length, factor: 0.01, symbol: "см", aliases: ["cm", "см"]),
+        Unit(code: "mm", category: .length, factor: 0.001, symbol: "мм", aliases: ["mm", "мм"]),
+        Unit(code: "mi", category: .length, factor: 1609.344, symbol: "mi", aliases: ["mi", "mile", "miles", "миля", "мили", "миль"]),
+        Unit(code: "yd", category: .length, factor: 0.9144, symbol: "yd", aliases: ["yd", "yard", "yards", "ярд", "ярда", "ярдов"]),
+        Unit(code: "ft", category: .length, factor: 0.3048, symbol: "ft", aliases: ["ft", "foot", "feet", "фут", "фута", "футов"]),
+        Unit(code: "in", category: .length, factor: 0.0254, symbol: "in", aliases: ["inch", "inches", "″", "дюйм", "дюйма", "дюймов"]),
+        Unit(code: "nmi", category: .length, factor: 1852, symbol: "мор. миль", aliases: ["nmi", "морских миль", "морские мили", "морская миля"]),
+
+        Unit(code: "t", category: .mass, factor: 1000, symbol: "т", aliases: ["т", "тонн", "тонна", "тонны", "tonnes", "tonne"]),
+        Unit(code: "kg", category: .mass, factor: 1, symbol: "кг", aliases: ["kg", "кг", "килограмм", "килограмма", "килограммов"]),
+        Unit(code: "g", category: .mass, factor: 0.001, symbol: "г", aliases: ["g", "г", "гр", "гр.", "грамм", "грамма", "граммов"]),
+        Unit(code: "mg", category: .mass, factor: 0.000001, symbol: "мг", aliases: ["mg", "мг"]),
+        Unit(code: "lb", category: .mass, factor: 0.45359237, symbol: "lb", aliases: ["lb", "lbs", "pound", "pounds"]),
+        Unit(code: "oz", category: .mass, factor: 0.028349523125, symbol: "oz", aliases: ["oz", "ounce", "ounces", "унция", "унции", "унций"]),
+
+        Unit(code: "km/h", category: .speed, factor: 1 / 3.6, symbol: "км/ч", aliases: ["km/h", "kmh", "kph", "км/ч", "км/час"]),
+        Unit(code: "m/s", category: .speed, factor: 1, symbol: "м/с", aliases: ["m/s", "м/с", "м/сек"]),
+        Unit(code: "mph", category: .speed, factor: 0.44704, symbol: "mph", aliases: ["mph"]),
+        Unit(code: "kn", category: .speed, factor: 1852.0 / 3600, symbol: "уз", aliases: ["knots", "kn", "kt", "kts", "узлов", "узла", "узел", "уз"]),
+
+        Unit(code: "bar", category: .pressure, factor: 100_000, symbol: "бар", aliases: ["bar", "бар", "бара", "баров"]),
+        Unit(code: "kPa", category: .pressure, factor: 1000, symbol: "кПа", aliases: ["kPa", "кПа"]),
+        Unit(code: "MPa", category: .pressure, factor: 1_000_000, symbol: "МПа", aliases: ["MPa", "МПа"]),
+        Unit(code: "hPa", category: .pressure, factor: 100, symbol: "гПа", aliases: ["hPa", "гПа", "mbar", "мбар"]),
+        Unit(code: "Pa", category: .pressure, factor: 1, symbol: "Па", aliases: ["Pa", "Па"]),
+        Unit(code: "atm", category: .pressure, factor: 101_325, symbol: "атм", aliases: ["atm", "атм", "атмосфер", "атмосферы", "атмосфера"]),
+        Unit(code: "psi", category: .pressure, factor: 6894.757293, symbol: "psi", aliases: ["psi"]),
+        Unit(code: "mmHg", category: .pressure, factor: 133.322387, symbol: "мм рт. ст.", aliases: ["mmHg", "мм рт. ст.", "мм рт.ст.", "мм рт ст", "мм. рт. ст."]),
+        Unit(code: "kgf", category: .pressure, factor: 98_066.5, symbol: "кгс/см²", aliases: ["кгс/см²", "кгс/см2", "kgf/cm²", "kgf/cm2"]),
+
+        Unit(code: "l", category: .volume, factor: 1, symbol: "л", aliases: ["l", "л", "литр", "литра", "литров", "liter", "liters", "litre", "litres"]),
+        Unit(code: "ml", category: .volume, factor: 0.001, symbol: "мл", aliases: ["ml", "мл"]),
+        Unit(code: "m3", category: .volume, factor: 1000, symbol: "м³", aliases: ["м³", "м3", "m³", "m3", "куб. м", "куб.м", "кубометров", "кубометра"]),
+        Unit(code: "gal", category: .volume, factor: 3.785411784, symbol: "gal (US)", aliases: ["gal", "gallon", "gallons", "галлон", "галлона", "галлонов"]),
+        Unit(code: "floz", category: .volume, factor: 0.0295735295625, symbol: "fl oz", aliases: ["fl oz", "fl. oz", "fl. oz.", "fl.oz", "fl.oz."]),
+
+        Unit(code: "m2", category: .area, factor: 1, symbol: "м²", aliases: ["м²", "м2", "m²", "m2", "кв. м", "кв.м", "кв м", "sq m", "sqm"]),
+        Unit(code: "km2", category: .area, factor: 1_000_000, symbol: "км²", aliases: ["км²", "км2", "km²", "km2", "кв. км", "кв.км", "sq km"]),
+        Unit(code: "ha", category: .area, factor: 10_000, symbol: "га", aliases: ["ha", "га", "гектар", "гектара", "гектаров"]),
+        Unit(code: "ar", category: .area, factor: 100, symbol: "сот.", aliases: ["сотка", "сотки", "соток"]),
+        Unit(code: "ft2", category: .area, factor: 0.09290304, symbol: "ft²", aliases: ["ft²", "ft2", "sq ft", "sq. ft.", "sqft", "square feet"]),
+        Unit(code: "acre", category: .area, factor: 4046.8564224, symbol: "acre", aliases: ["acre", "acres", "акр", "акра", "акров"]),
+
+        Unit(code: "kW", category: .power, factor: 1000, symbol: "кВт", aliases: ["kW", "кВт"]),
+        Unit(code: "W", category: .power, factor: 1, symbol: "Вт", aliases: ["W", "Вт", "watt", "watts", "ватт"]),
+        Unit(code: "hp", category: .power, factor: 745.69987158, symbol: "hp", aliases: ["hp", "bhp", "horsepower"]),
+        Unit(code: "ps", category: .power, factor: 735.49875, symbol: "л. с.", aliases: ["л. с.", "л.с.", "лс", "л.с", "лошадиных сил"]),
+
+        Unit(code: "kcal", category: .energy, factor: 4184, symbol: "ккал", aliases: ["kcal", "ккал", "килокалорий", "Cal"]),
+        Unit(code: "kJ", category: .energy, factor: 1000, symbol: "кДж", aliases: ["kJ", "кДж"]),
+        Unit(code: "kWh", category: .energy, factor: 3_600_000, symbol: "кВт·ч", aliases: ["kWh", "кВт·ч", "кВт*ч", "кВтч", "кВт ч", "кВт-ч"]),
+        Unit(code: "J", category: .energy, factor: 1, symbol: "Дж", aliases: ["Дж", "джоулей", "joules"]),
+    ]
+
+    /// Порядок, в котором показываем пересчёт: сначала метрические, затем имперские.
+    private static let order: [Category: [String]] = [
+        .temperature: ["C", "F", "K"],
+        .length: ["km", "m", "cm", "mm", "mi", "yd", "ft", "in", "nmi"],
+        .mass: ["t", "kg", "g", "mg", "lb", "oz"],
+        .speed: ["km/h", "m/s", "mph", "kn"],
+        .pressure: ["bar", "kPa", "MPa", "atm", "psi", "mmHg", "kgf", "hPa", "Pa"],
+        .volume: ["l", "ml", "m3", "gal", "floz"],
+        .area: ["m2", "km2", "ha", "ar", "ft2", "acre"],
+        .power: ["kW", "W", "hp", "ps"],
+        .energy: ["kcal", "kJ", "kWh", "J"],
+    ]
+
+    static let byCode: [String: Unit] = Dictionary(uniqueKeysWithValues: table.map { ($0.code, $0) })
+
+    static func normalize(_ s: String) -> String {
+        s.lowercased()
+            .replacingOccurrences(of: " ", with: "")
+            .replacingOccurrences(of: "\u{00A0}", with: "")
+            .replacingOccurrences(of: "\u{202F}", with: "")
+            .replacingOccurrences(of: "º", with: "°")
+            .replacingOccurrences(of: "°с", with: "°c")
+    }
+
+    static let aliasToCode: [String: String] = {
+        var d: [String: String] = [:]
+        for u in table { for a in u.aliases { d[normalize(a)] = d[normalize(a)] ?? u.code } }
+        return d
+    }()
+
+    /// Строки результата: «360 кПа = 3,6 бар», «… = 52,2 psi». Показываем до 6 величин разумного масштаба.
+    static func convert(value v: Double, unit: String, maxLines: Int = 6) -> [String] {
+        guard let src = byCode[unit], let targets = order[src.category] else { return [] }
+        let head = "\(format(v)) \(src.symbol) = "
+        var out: [String] = []
+        for code in targets where code != unit {
+            guard let t = byCode[code] else { continue }
+            let x: Double
+            if src.category == .temperature {
+                x = fromKelvin(toKelvin(v, src.code), t.code)
+            } else {
+                x = v * src.factor / t.factor
+                let a = abs(x)
+                if a != 0 && (a < 0.1 || a >= 100_000) { continue }
+            }
+            out.append(head + "\(format(x)) \(t.symbol)")
+            if out.count >= maxLines { break }
+        }
+        return out
+    }
+
+    private static func toKelvin(_ v: Double, _ code: String) -> Double {
+        switch code {
+        case "C": return v + 273.15
+        case "F": return (v - 32) * 5 / 9 + 273.15
+        default: return v
+        }
+    }
+
+    private static func fromKelvin(_ k: Double, _ code: String) -> Double {
+        switch code {
+        case "C": return k - 273.15
+        case "F": return (k - 273.15) * 9 / 5 + 32
+        default: return k
         }
     }
 
@@ -288,17 +449,38 @@ enum CurrencyRates {
         return (date, rates)
     }
 
-    /// Строки результата: сумма в рублях, а для рублей — в долларах и евро.
+    /// Ведущие валюты, в которые пересчитываем любую сумму.
+    static let majors = ["RUB", "USD", "EUR", "GBP", "CNY"]
+
+    static func symbol(_ code: String) -> String {
+        ["RUB": "₽", "USD": "$", "EUR": "€", "GBP": "£", "CNY": "CN¥"][code] ?? code
+    }
+
+    /// Строки результата: сумма в рублях, долларах, евро, фунтах и юанях (кроме исходной валюты). Кросс-курсы — через рубль.
     static func lines(amount: Double, currency: String, rates: [String: Double]) -> [String] {
         let fmt = { (x: Double) in UnitsConverter.format(x, maxFraction: 2) }
-        if currency == "RUB" {
-            var out: [String] = []
-            if let usd = rates["USD"] { out.append("\(fmt(amount)) ₽ ≈ \(fmt(amount / usd)) $") }
-            if let eur = rates["EUR"] { out.append("\(fmt(amount)) ₽ ≈ \(fmt(amount / eur)) €") }
-            return out
+        guard let src = rates[currency] else { return [] }
+        let rub = amount * src
+        let head = "\(fmt(amount)) \(symbol(currency)) ≈ "
+        return majors.filter { $0 != currency }.compactMap { code in
+            guard let r = rates[code], r > 0 else { return nil }
+            return head + "\(fmt(rub / r)) \(symbol(code))"
         }
-        guard let r = rates[currency] else { return [] }
-        return ["\(fmt(amount)) \(currency) ≈ \(fmt(amount * r)) ₽"]
+    }
+}
+
+// MARK: - Относительная дата
+
+enum DateText {
+    /// «сегодня», «завтра», «через 3 дня» — для даты без времени; «через 2 часа» — для даты со временем.
+    static func relative(_ date: Date, hasTime: Bool, now: Date = Date(), calendar: Calendar = .current) -> String {
+        let r = RelativeDateTimeFormatter()
+        r.locale = Locale(identifier: "ru_RU")
+        r.unitsStyle = .full
+        r.dateTimeStyle = .named
+        if hasTime { return r.localizedString(for: date, relativeTo: now) }
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: date)).day ?? 0
+        return r.localizedString(from: DateComponents(day: days))
     }
 }
 
