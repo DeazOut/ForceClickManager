@@ -50,6 +50,14 @@ final class WordHighlighter {
         }
     }
 
+    /// Перенести подсветку без анимации — текст прокрутили.
+    func move(_ rect: CGRect) {
+        guard let panel, panel.isVisible, rect.width > 1, rect.height > 1 else { return }
+        panel.setFrame(rect.insetBy(dx: -3, dy: -1).integral, display: true)
+    }
+
+    var isVisible: Bool { panel?.isVisible == true }
+
     func hide() {
         hideWork?.cancel()
         hideWork = nil

@@ -26,6 +26,8 @@ final class CardModel: ObservableObject {
     @Published var copied = false
     /// Умная карточка по типу текста (ссылка, адрес, сумма…). nil — обычный ответ.
     @Published var special: SmartCard?
+    /// Если содержимое выше экрана — карточка прокручивается внутри себя на этой высоте.
+    @Published var scrollHeight: CGFloat?
 
     var cardWidth: CGFloat { special?.width ?? 360 }
 
@@ -36,6 +38,7 @@ final class CardModel: ObservableObject {
         self.title = title
         self.subtitle = subtitle
         self.special = special
+        self.scrollHeight = nil
         self.state = state
         copied = false
         canAct = false
@@ -47,8 +50,17 @@ struct CardView: View {
     @ObservedObject var model: CardModel
 
     var body: some View {
+        if let h = model.scrollHeight {
+            ScrollView(.vertical) { card }
+                .frame(width: model.cardWidth, height: h)
+        } else {
+            card
+        }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
-            // Без кнопки закрытия: карточка исчезает от щелчка мимо, Esc, ⌘Tab, прокрутки или смены рабочего стола.
+            // Без кнопки закрытия: карточка исчезает от щелчка мимо, Esc, ⌘Tab или смены рабочего стола.
             Text(model.title)
                 .font(.system(size: 15, weight: .semibold))
                 .lineLimit(3)
@@ -153,6 +165,9 @@ final class CardController {
     private var anchor: CGRect = .zero
     private var monitors: [Any] = []
     private var cancellable: AnyCancellable?
+    private var innerCancellable: AnyCancellable?
+    /// Прокрутка в исходном приложении. Если задано — карточка не закрывается, а решает координатор (едет за текстом).
+    var onSourceScroll: (() -> Void)?
 
     var isVisible: Bool { panel?.isVisible == true }
 
@@ -188,7 +203,10 @@ final class CardController {
         panel = p
         hosting = host
         cancellable = model.objectWillChange.sink { [weak self] _ in
-            DispatchQueue.main.async { self?.layout() }
+            DispatchQueue.main.async {
+                self?.subscribeInner()
+                self?.layout()
+            }
         }
         return p
     }
@@ -202,15 +220,48 @@ final class CardController {
         installMonitors()
     }
 
-    func layout() {
+    /// Курс валют, организации рядом с адресом, пересказ страницы приходят позже —
+    /// следим и за моделью умной карточки, чтобы окно выросло и кнопки внизу не обрезались.
+    private var innerID: ObjectIdentifier?
+    private func subscribeInner() {
+        let obj: AnyObject?
+        let pub: ObservableObjectPublisher?
+        switch model.special {
+        case .info(let m)?: obj = m; pub = m.objectWillChange
+        case .map(let m)?: obj = m; pub = m.objectWillChange
+        case .link(let m)?: obj = m; pub = m.objectWillChange
+        case nil: obj = nil; pub = nil
+        }
+        let id = obj.map(ObjectIdentifier.init)
+        guard id != innerID else { return }
+        innerID = id
+        innerCancellable = pub?.sink { [weak self] _ in
+            // objectWillChange приходит до изменения — пересчитываем размер на следующем витке.
+            DispatchQueue.main.async { self?.layout() }
+        }
+    }
+
+    /// Текст в исходном приложении сдвинулся — карточка едет за ним.
+    func reposition(anchor: CGRect) {
+        guard isVisible else { return }
+        self.anchor = anchor
+        layout(log: false)
+    }
+
+    func layout(log: Bool = true) {
         guard let panel, let hosting else { return }
         let size = hosting.fittingSize
         let center = CGPoint(x: anchor.midX, y: anchor.midY)
         let screen = NSScreen.screens.first { $0.frame.contains(center) } ?? NSScreen.main ?? NSScreen.screens.first
         let visible = screen?.visibleFrame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let maxHeight = min(visible.height - 2 * CardPlacement.margin, 760)
+        if model.scrollHeight == nil, size.height > maxHeight {
+            model.scrollHeight = maxHeight // перерисовка вызовет layout ещё раз
+            return
+        }
         let frame = CardPlacement.frame(size: CGSize(width: max(size.width, 200), height: max(size.height, 40)), anchor: anchor, visible: visible)
         panel.setFrame(frame, display: true)
-        QAReport.write("card.frame: \(frame) visible: \(visible) anchor: \(anchor)")
+        if log { QAReport.write("card.frame: \(frame) visible: \(visible) anchor: \(anchor)") }
     }
 
     func close() {
@@ -254,10 +305,15 @@ final class CardController {
             if let self, e.window !== self.panel { self.close() }
             return e
         }) { monitors.append(m) }
-        // Прокрутка в другом приложении: текст уехал, подсветка и карточка больше не на месте.
-        // Первые полсекунды игнорируем — это может быть инерция прокрутки до нажатия.
+        // Прокрутка в другом приложении: координатор двигает карточку и подсветку вместе с текстом,
+        // а если текст уехал далеко — закрывает. Без координатора просто закрываемся.
         if let m = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] e in
-            guard let self, Date().timeIntervalSince(self.shownAt) > 0.5,
+            guard let self else { return }
+            if let follow = self.onSourceScroll {
+                DispatchQueue.main.async { follow() }
+                return
+            }
+            guard Date().timeIntervalSince(self.shownAt) > 0.5,
                   abs(e.scrollingDeltaY) + abs(e.scrollingDeltaX) > 2, e.momentumPhase.isEmpty else { return }
             closeSoon("scroll")
         }) { monitors.append(m) }

@@ -38,6 +38,8 @@ struct ExtractedText {
     /// Границы любого фрагмента контекста (UTF-16) в координатах Accessibility — чтобы подсветить
     /// «1 200 руб.» или «Большая Пироговская улица, 27» целиком, а не только слово под пальцем.
     var contextBounds: ((NSRange) -> CGRect?)? = nil
+    /// Текущие границы выделения — чтобы карточка ехала за ним при прокрутке.
+    var selectionBounds: (() -> CGRect?)? = nil
 }
 
 enum ExtractionOutcome {
@@ -221,7 +223,8 @@ final class TextExtractor {
             if !clean.isEmpty {
                 return .text(ExtractedText(text: clean, kind: .selection,
                                            anchorAX: bounds(el, CFRange(location: sel.location, length: len)),
-                                           sentence: nil, app: app, method: "AXSelectedTextRange"))
+                                           sentence: nil, app: app, method: "AXSelectedTextRange",
+                                           selectionBounds: { [weak self] in self?.bounds(el, CFRange(location: sel.location, length: len)) }))
             }
         }
 
@@ -284,7 +287,8 @@ final class TextExtractor {
                 if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }
                 return .text(ExtractedText(text: t, kind: .selection,
                                            anchorAX: rect(param(host, "AXBoundsForTextMarkerRange", selRange)),
-                                           sentence: nil, app: app, method: "текстовые маркеры: выделение"))
+                                           sentence: nil, app: app, method: "текстовые маркеры: выделение",
+                                           selectionBounds: { [weak self] in self?.rect(self?.param(host, "AXBoundsForTextMarkerRange", selRange)) }))
             }
         }
 
@@ -321,12 +325,25 @@ final class TextExtractor {
                   let offset = length(host, start, marker), offset <= (text as NSString).length
             else { continue }
             if let match = WordFinder.word(in: text, at: offset) {
+                // Диапазоны маркеров считаем один раз: при прокрутке их границы запрашиваются много раз подряд.
+                var cache: [NSRange: CFTypeRef] = [:]
+                var failed = Set<NSRange>()
+                let boundsFor: (NSRange) -> CGRect? = { [weak self] r in
+                    guard let self, !failed.contains(r) else { return nil }
+                    if cache[r] == nil {
+                        guard let mr = self.markerRange(host: host, marker: marker, offset: offset, target: r, in: text) else {
+                            failed.insert(r); return nil
+                        }
+                        cache[r] = mr
+                    }
+                    return cache[r].flatMap { self.rect(self.param(host, "AXBoundsForTextMarkerRange", $0)) }
+                }
                 return .text(ExtractedText(
                     text: match.text, kind: .word,
-                    anchorAX: rangeBounds(host: host, marker: marker, offset: offset, target: match.range, in: text),
+                    anchorAX: boundsFor(match.range),
                     sentence: SentenceFinder.sentence(in: text, containing: match.range),
                     app: app, method: "текстовые маркеры: \(label)", context: text, rangeInContext: match.range,
-                    contextBounds: { [weak self] r in self?.rangeBounds(host: host, marker: marker, offset: offset, target: r, in: text) }))
+                    contextBounds: boundsFor))
             }
         }
 
@@ -376,7 +393,7 @@ final class TextExtractor {
 
     /// Границы фрагмента в веб-содержимом: от маркера под указателем шагаем назад к началу фрагмента
     /// и вперёд к концу, затем сверяем текст диапазона с ожидаемым. При расхождении — без границ.
-    private func rangeBounds(host: AXUIElement, marker: CFTypeRef, offset: Int, target: NSRange, in text: String) -> CGRect? {
+    private func markerRange(host: AXUIElement, marker: CFTypeRef, offset: Int, target: NSRange, in text: String) -> CFTypeRef? {
         let back = offset - target.location
         let fwd = NSMaxRange(target) - offset
         guard back >= 0, fwd >= 0, back + fwd <= 160 else { return nil }
@@ -394,10 +411,10 @@ final class TextExtractor {
         let squash = { (x: String) in x.components(separatedBy: .whitespacesAndNewlines).joined() }
         let expected = squash((text as NSString).substring(with: target))
         if let got = (param(host, "AXStringForTextMarkerRange", r) as? String).map(squash), got != expected {
-            QAReport.write("rangeBounds: текст диапазона не совпал (\((got as NSString).length) vs \((expected as NSString).length))")
+            QAReport.write("markerRange: текст диапазона не совпал (\((got as NSString).length) vs \((expected as NSString).length))")
             return nil
         }
-        return rect(param(host, "AXBoundsForTextMarkerRange", r))
+        return r
     }
 
     /// Длина текста между двумя маркерами в UTF-16.
@@ -462,7 +479,7 @@ final class TextExtractor {
         return AXValueGetValue(ref as! AXValue, .cfRange, &r) ? r : nil
     }
 
-    private func rect(_ ref: CFTypeRef?) -> CGRect? {
+    fileprivate func rect(_ ref: CFTypeRef?) -> CGRect? {
         guard let ref, CFGetTypeID(ref) == AXValueGetTypeID() else { return nil }
         var r = CGRect.zero
         return AXValueGetValue(ref as! AXValue, .cgRect, &r) ? r : nil
