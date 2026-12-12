@@ -112,7 +112,13 @@ final class TextExtractor {
         if isSecure(element) { return .secureField(app) }
         if QAReport.path != nil { lastDebug = "\(app.bundleID ?? "?") " + debugDescription(element) }
 
-        if let r = extractStandard(element, point, app) { return r }
+        var paramNames: CFArray?
+        AXUIElementCopyParameterizedAttributeNames(element, &paramNames)
+        let params = Set((paramNames as? [String]) ?? [])
+
+        // AXRangeForPosition — только там, где приложение его заявляет (TextEdit, поля ввода).
+        // Chromium отвечает на него и для обычного текста, но мусором — поэтому без заявки не спрашиваем.
+        if params.contains("AXRangeForPosition"), let r = extractStandard(element, point, app) { return r }
         if let r = extractTextMarkers(element, point, app) { return r }
         if let r = extractByWordBounds(element, point, app) { return r }
 
@@ -174,7 +180,7 @@ final class TextExtractor {
         let start = max(0, idx - Self.windowRadius)
         var end = idx + Self.windowRadius
         if let total { end = min(end, total) }
-        guard end > start else { return .nothing(reason: "Пустой текст.", app: app) }
+        guard end > start else { return nil }
 
         var window = string(el, CFRange(location: start, length: end - start))
         var windowStart = start
@@ -182,7 +188,7 @@ final class TextExtractor {
             window = v
             windowStart = 0
         }
-        guard let text = window else { return .nothing(reason: "Приложение не отдаёт текст элемента.", app: app) }
+        guard let text = window else { return nil }
 
         guard let match = WordFinder.word(in: text, at: idx - windowStart) else {
             return .nothing(reason: "Под указателем нет слова.", app: app)
@@ -226,12 +232,15 @@ final class TextExtractor {
             }
         }
 
-        // Указатель над текстом? Проверяем по границам символа под маркером.
+        // Указатель над текстом? Проверяем по границам символа под маркером — с запасом:
+        // у Chromium границы символа бывают неточными, а отбрасывать слово под указателем хуже, чем взять соседнее.
         if let next = param(host, "AXNextTextMarkerForTextMarker", marker),
            let charRange = param(host, "AXTextMarkerRangeForUnorderedTextMarkers", [marker, next] as CFArray),
-           let b = rect(param(host, "AXBoundsForTextMarkerRange", charRange)), b.width > 0, b.height > 0,
-           !b.insetBy(dx: -6, dy: -4).contains(point) {
-            return .nothing(reason: "Указатель не над словом.", app: app)
+           let b = rect(param(host, "AXBoundsForTextMarkerRange", charRange)), b.width > 0, b.height > 0 {
+            QAReport.write("marker char bounds=\(b) point=\(point)")
+            if !b.insetBy(dx: -30, dy: -20).contains(point) {
+                return .nothing(reason: "Указатель не над словом.", app: app)
+            }
         }
 
         // Фрагмент вокруг маркера: предложение → абзац → строка.
@@ -242,8 +251,15 @@ final class TextExtractor {
             ("AXPreviousLineStartTextMarkerForTextMarker", "AXNextLineEndTextMarkerForTextMarker", "строка"),
         ]
         for (startName, endName, label) in units {
-            guard let start = param(host, startName, marker),
-                  let end = param(host, endName, marker),
+            let start = param(host, startName, marker)
+            let end = param(host, endName, marker)
+            if QAReport.path != nil {
+                let t = start.flatMap { a in end.flatMap { b in param(host, "AXTextMarkerRangeForUnorderedTextMarkers", [a, b] as CFArray) } }
+                    .flatMap { param(host, "AXStringForTextMarkerRange", $0) as? String }
+                let off = start.flatMap { length(host, $0, marker) }
+                QAReport.write("markers \(label): start=\(start != nil) end=\(end != nil) len=\((t as NSString?)?.length ?? -1) offset=\(off ?? -1)")
+            }
+            guard let start, let end,
                   let range = param(host, "AXTextMarkerRangeForUnorderedTextMarkers", [start, end] as CFArray),
                   let text = param(host, "AXStringForTextMarkerRange", range) as? String, !text.isEmpty,
                   let offset = length(host, start, marker), offset <= (text as NSString).length
@@ -270,6 +286,7 @@ final class TextExtractor {
                     app: app, method: "WebKit: \(unit)"))
             }
         }
+        QAReport.write("markers: слово не найдено ни в одной единице текста")
         return nil
     }
 
