@@ -42,6 +42,7 @@ final class WordHighlighter {
     /// rects — по одному прямоугольнику на строку, в координатах AppKit.
     func show(_ rects: [CGRect], autoHideAfter seconds: Double? = nil) {
         hideWork?.cancel()
+        generation += 1
         let good = Array(rects.filter(valid).prefix(6))
         guard !good.isEmpty else { hide(); return }
         while panels.count < good.count { panels.append(makePanel()) }
@@ -58,27 +59,33 @@ final class WordHighlighter {
         shown = good
         QAReport.write("highlight.frame: \(good.map { "\($0)" }.joined(separator: " | "))")
         if let seconds {
-            let work = DispatchWorkItem { [weak self] in self?.hide() }
+            let work = DispatchWorkItem { [weak self] in self?.hide(animated: true) }
             hideWork = work
             DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: work)
-        }
-    }
-
-    /// Сдвинуть подсветку без анимации — текст прокрутили.
-    func move(by dx: CGFloat, _ dy: CGFloat, from original: [CGRect]) {
-        guard isVisible else { return }
-        for (i, r) in original.enumerated() where i < panels.count && panels[i].isVisible {
-            panels[i].setFrame(r.offsetBy(dx: dx, dy: dy).insetBy(dx: -3, dy: -1).integral, display: true)
         }
     }
 
     var isVisible: Bool { panels.contains { $0.isVisible } }
     var current: [CGRect] { shown }
 
-    func hide() {
+    func hide(animated: Bool = false) {
         hideWork?.cancel()
         hideWork = nil
-        panels.forEach { $0.orderOut(nil) }
         shown = []
+        generation += 1
+        guard animated else { panels.forEach { $0.orderOut(nil) }; return }
+        let gen = generation
+        let visible = panels.filter(\.isVisible)
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.15
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            visible.forEach { $0.animator().alphaValue = 0 }
+        }, completionHandler: { [weak self] in
+            guard self?.generation == gen else { return }
+            visible.forEach { $0.orderOut(nil) }
+        })
     }
+
+    /// Новое появление отменяет незавершённое исчезновение.
+    private var generation = 0
 }

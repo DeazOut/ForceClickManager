@@ -166,8 +166,6 @@ final class CardController {
     private var monitors: [Any] = []
     private var cancellable: AnyCancellable?
     private var innerCancellable: AnyCancellable?
-    /// Прокрутка в исходном приложении. Если задано — карточка не закрывается, а решает координатор (едет за текстом).
-    var onSourceScroll: (() -> Void)?
 
     var isVisible: Bool { panel?.isVisible == true }
 
@@ -215,10 +213,22 @@ final class CardController {
     func show(anchor: CGRect) {
         let p = ensurePanel()
         self.anchor = anchor
+        fadeGeneration += 1 // отменяет незавершённое исчезновение
+        p.ignoresMouseEvents = false
         layout()
-        if !p.isVisible { p.orderFrontRegardless() }
+        if !p.isVisible || p.alphaValue < 1 {
+            if !p.isVisible { p.alphaValue = 0 }
+            p.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { ctx in
+                ctx.duration = 0.1
+                p.animator().alphaValue = 1
+            }
+        }
         installMonitors()
     }
+
+    /// Счётчик для плавного исчезновения: новое появление отменяет старое исчезновение.
+    private var fadeGeneration = 0
 
     /// Курс валют, организации рядом с адресом, пересказ страницы приходят позже —
     /// следим и за моделью умной карточки, чтобы окно выросло и кнопки внизу не обрезались.
@@ -241,13 +251,6 @@ final class CardController {
         }
     }
 
-    /// Текст в исходном приложении сдвинулся — карточка едет за ним.
-    func reposition(anchor: CGRect) {
-        guard isVisible else { return }
-        self.anchor = anchor
-        layout(log: false)
-    }
-
     func layout(log: Bool = true) {
         guard let panel, let hosting else { return }
         let size = hosting.fittingSize
@@ -264,11 +267,26 @@ final class CardController {
         if log { QAReport.write("card.frame: \(frame) visible: \(visible) anchor: \(anchor)") }
     }
 
+    /// Закрыть карточку быстрым плавным исчезновением (0,15 с). Мышь сразу проходит сквозь неё.
     func close() {
-        let wasVisible = isVisible
-        panel?.orderOut(nil)
+        let wasVisible = isVisible && (panel?.alphaValue ?? 0) > 0
         if case .link(let m)? = model.special { Task { @MainActor in m.stop() } }
         removeMonitors()
+        if let p = panel, p.isVisible {
+            fadeGeneration += 1
+            let gen = fadeGeneration
+            p.ignoresMouseEvents = true
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.15
+                ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                p.animator().alphaValue = 0
+            }, completionHandler: { [weak self] in
+                guard let self, self.fadeGeneration == gen else { return }
+                p.orderOut(nil)
+                p.ignoresMouseEvents = false
+                p.alphaValue = 1
+            })
+        }
         if wasVisible { onClose?() }
     }
 
@@ -305,16 +323,11 @@ final class CardController {
             if let self, e.window !== self.panel { self.close() }
             return e
         }) { monitors.append(m) }
-        // Прокрутка в другом приложении: координатор двигает карточку и подсветку вместе с текстом,
-        // а если текст уехал далеко — закрывает. Без координатора просто закрываемся.
-        if let m = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel, handler: { [weak self] e in
-            guard let self else { return }
-            if let follow = self.onSourceScroll {
-                DispatchQueue.main.async { follow() }
-                return
-            }
-            guard Date().timeIntervalSince(self.shownAt) > 0.5,
-                  abs(e.scrollingDeltaY) + abs(e.scrollingDeltaX) > 2, e.momentumPhase.isEmpty else { return }
+        // Прокрутка или свайп в другом приложении: текст уехал — карточка и подсветка плавно исчезают.
+        // Первые 0,4 с игнорируем: это может быть инерция прокрутки, начатой до нажатия.
+        if let m = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel, .swipe], handler: { [weak self] e in
+            guard let self, Date().timeIntervalSince(self.shownAt) > 0.4 else { return }
+            if e.type == .scrollWheel, abs(e.scrollingDeltaY) + abs(e.scrollingDeltaX) < 1 { return }
             closeSoon("scroll")
         }) { monitors.append(m) }
 

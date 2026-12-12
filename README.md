@@ -39,7 +39,7 @@ What the card shows depends on what is under your finger:
 | A date | The full date, “today / tomorrow / in 3 days”, the time in your time zone, and **Add to Calendar** |
 | A phone number or email | Call · Message · Write · Copy |
 
-Links, addresses, amounts, units and dates are recognized **on your Mac in milliseconds**, without any AI. The whole fragment is highlighted — even when it wraps onto the next line — and the card follows the text while you scroll.
+Links, addresses, amounts, units and dates are recognized **on your Mac in milliseconds**, without any AI. The whole fragment is highlighted — even when it wraps onto the next line — and the card fades away as soon as you scroll, click elsewhere or switch apps.
 
 <p align="center">
   <img src="docs/screenshots/answer.png" width="560" alt="AI answer card">

@@ -42,8 +42,6 @@ struct ExtractedText {
     var contextBounds: ((NSRange) -> CGRect?)? = nil
     /// Границы фрагмента построчно — для адреса или суммы, перенесённых на следующую строку.
     var contextLineRects: ((NSRange) -> [CGRect])? = nil
-    /// Текущие границы выделения — чтобы карточка ехала за ним при прокрутке.
-    var selectionBounds: (() -> CGRect?)? = nil
 }
 
 enum ExtractionOutcome {
@@ -227,8 +225,7 @@ final class TextExtractor {
             if !clean.isEmpty {
                 return .text(ExtractedText(text: clean, kind: .selection,
                                            anchorAX: bounds(el, CFRange(location: sel.location, length: len)),
-                                           sentence: nil, app: app, method: "AXSelectedTextRange",
-                                           selectionBounds: { [weak self] in self?.bounds(el, CFRange(location: sel.location, length: len)) }))
+                                           sentence: nil, app: app, method: "AXSelectedTextRange"))
             }
         }
 
@@ -296,8 +293,7 @@ final class TextExtractor {
                 if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }
                 return .text(ExtractedText(text: t, kind: .selection,
                                            anchorAX: rect(param(host, "AXBoundsForTextMarkerRange", selRange)),
-                                           sentence: nil, app: app, method: L("текстовые маркеры: выделение"),
-                                           selectionBounds: { [weak self] in self?.rect(self?.param(host, "AXBoundsForTextMarkerRange", selRange)) }))
+                                           sentence: nil, app: app, method: L("текстовые маркеры: выделение")))
             }
         }
 

@@ -70,76 +70,8 @@ final class InvocationCoordinator {
         card.model.onAction = { [weak self] action in self?.handle(action) }
         card.onClose = { [weak self] in
             self?.sequencer.cancel()
-            self?.highlighter.hide()
-            self?.stopTracking()
+            self?.highlighter.hide(animated: true)
         }
-    }
-
-    // MARK: - Карточка едет за текстом при прокрутке
-
-    private struct Tracking {
-        /// Текущие границы отслеживаемого фрагмента в координатах Accessibility.
-        let provider: () -> CGRect?
-        let originAX: CGRect
-        let anchor: CGRect
-        let highlight: [CGRect]
-    }
-
-    private var tracking: Tracking?
-    private var trackScheduled = false
-    private var trackTrailing: DispatchWorkItem?
-    /// Дальше этого (в точках) текст уехал — карточка уже не про то, что на экране.
-    static let maxTrackDistance: CGFloat = 240
-
-    private func startTracking(_ provider: (() -> CGRect?)?, anchor: CGRect, highlight: [CGRect]) {
-        stopTracking()
-        guard let provider, let origin = provider() else { return }
-        tracking = Tracking(provider: provider, originAX: origin, anchor: anchor, highlight: highlight)
-        card.onSourceScroll = { [weak self] in self?.sourceScrolled() }
-    }
-
-    private func stopTracking() {
-        tracking = nil
-        trackTrailing?.cancel()
-        trackTrailing = nil
-        card.onSourceScroll = nil
-    }
-
-    /// Не чаще ~40 раз в секунду, плюс финальный замер после остановки прокрутки и инерции.
-    private func sourceScrolled() {
-        guard tracking != nil else { return }
-        if !trackScheduled {
-            trackScheduled = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.025) { [weak self] in
-                self?.trackScheduled = false
-                self?.refreshTracking()
-            }
-        }
-        trackTrailing?.cancel()
-        let w = DispatchWorkItem { [weak self] in self?.refreshTracking() }
-        trackTrailing = w
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: w)
-    }
-
-    private func refreshTracking() {
-        guard let tr = tracking, card.isVisible else { return }
-        guard let now = tr.provider() else {
-            QAReport.write("card.dismiss: текст исчез при прокрутке")
-            card.close()
-            return
-        }
-        // В координатах Accessibility ось Y направлена вниз, в AppKit — вверх.
-        let dx = now.midX - tr.originAX.midX
-        let dy = -(now.midY - tr.originAX.midY)
-        let moved = tr.anchor.offsetBy(dx: dx, dy: dy)
-        let onScreen = NSScreen.screens.contains { $0.visibleFrame.intersects(moved) }
-        if hypot(dx, dy) > Self.maxTrackDistance || !onScreen {
-            QAReport.write("card.dismiss: прокрутка увела текст на \(Int(hypot(dx, dy))) pt")
-            card.close()
-            return
-        }
-        highlighter.move(by: dx, dy, from: tr.highlight)
-        card.reposition(anchor: moved)
     }
 
     private var primaryHeight: CGFloat { NSScreen.screens.first?.frame.height ?? 0 }
@@ -157,7 +89,6 @@ final class InvocationCoordinator {
         sequencer.cancel()
         highlighter.hide()
         toast.hide()
-        stopTracking()
         pendingSelection = nil
 
         let outcome = extractor.extract(atAX: axPoint, excluded: Set(settings.excludedBundleIDs))
@@ -220,8 +151,6 @@ final class InvocationCoordinator {
             if presentSmart(detection.content, for: t) {
                 let h: [CGRect] = t.linkURL == nil ? (entity ?? wordRect.map { [$0] } ?? []) : []
                 if !h.isEmpty { highlighter.show(h) }
-                // Для слежения за прокруткой хватает слова под пальцем: весь фрагмент сдвигается так же.
-                startTracking(tracker(for: t, range: t.rangeInContext), anchor: currentAnchor, highlight: h)
                 return
             }
             currentAnchor = anchor
@@ -235,14 +164,7 @@ final class InvocationCoordinator {
         case .card:
             request(.auto)
             if let wordRect { highlighter.show(wordRect) }
-            startTracking(tracker(for: t, range: t.rangeInContext), anchor: currentAnchor, highlight: wordRect.map { [$0] } ?? [])
         }
-    }
-
-    /// Как узнать, где сейчас фрагмент: слово/фрагмент контекста или выделение.
-    private func tracker(for t: ExtractedText, range: NSRange?) -> (() -> CGRect?)? {
-        if t.kind == .word, let range, let cb = t.contextBounds { return { cb(range) } }
-        return t.selectionBounds
     }
 
     // MARK: - Умные карточки
