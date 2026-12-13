@@ -12,10 +12,13 @@
     "bindings": [{ "name": "QUOTA", "class_name": "Quota" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Quota"] }],
+  // Аккаунты: пользователи, сессии, коды входа (схема — schema.sql).
+  // Ключи входа и почта владельца — секреты в панели Cloudflare:
+  // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET, OWNER_EMAILS.
+  "d1_databases": [{ "binding": "DB", "database_name": "fcm", "database_id": "0930ee05-4ab0-41b2-8d00-b7896f1871f4" }],
   "vars": {
     // Модели по порядку: если первая не ответила — пробуем следующую.
     "MODELS": "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/meta/llama-3.2-3b-instruct",
-    "DEVICE_DAILY": "100",
     "IP_DAILY": "400",
     "PER_MINUTE": "15",
     "TIMEOUT_MS": "12000",

@@ -1,35 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker, { Quota, handleAnswer } from "../src/index.js";
+import worker, { handleAnswer } from "../src/index.js";
 import { buildMessages, validate, cleanAnswer, sanitize } from "../src/prompt.js";
 
-// Имитация Durable Object и Workers AI.
-function makeEnv({ ai, vars = {} } = {}) {
-  const objects = new Map();
-  const QUOTA = {
-    idFromName: (name) => name,
-    get(id) {
-      if (!objects.has(id)) {
-        const store = new Map();
-        objects.set(id, new Quota({ storage: { get: async (k) => store.get(k), put: async (k, v) => { store.set(k, structuredClone(v)); } } }));
-      }
-      const obj = objects.get(id);
-      return { fetch: (url, init) => obj.fetch(new Request(url, init)) };
-    },
-  };
-  const calls = [];
-  const AI = { run: async (model, input) => { calls.push({ model, input }); return ai(model, input); } };
-  return { env: { QUOTA, AI, ...vars }, calls };
-}
+import { makeEnv, req } from "./helpers.mjs";
 
-const DEVICE = "0F3A9B2C-1111-2222-3333-444455556666";
-function req(body, headers = {}) {
-  return new Request("https://x/v1/answer", {
-    method: "POST",
-    headers: { "content-type": "application/json", "x-fcm-device": DEVICE, "cf-connecting-ip": "1.2.3.4", ...headers },
-    body: JSON.stringify(body),
-  });
-}
 const ok = () => ({ choices: [{ message: { content: "<think>hmm</think> Serendipity — a happy accident." } }] });
 
 test("answers and strips reasoning", async () => {
@@ -38,7 +13,9 @@ test("answers and strips reasoning", async () => {
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.answer, "Serendipity — a happy accident.");
-  assert.equal(j.remaining, 99);
+  assert.equal(j.remaining, 34);
+  assert.equal(j.limit, 35);
+  assert.equal(j.plan, "guest");
   assert.equal(calls[0].model, "@cf/google/gemma-4-26b-a4b-it");
   assert.match(calls[0].input.messages[0].content, /Answer in this language: Русский/);
   assert.equal(calls[0].input.chat_template_kwargs.enable_thinking, false);
@@ -72,12 +49,15 @@ test("daily neuron limit → service_limit, or fallback provider if configured",
 });
 
 test("per-device daily and per-minute limits", async () => {
-  const { env } = makeEnv({ ai: ok, vars: { DEVICE_DAILY: "3", PER_MINUTE: "100" } });
+  const { env } = makeEnv({ ai: ok, vars: { PER_MINUTE: "100" } });
   const t0 = Date.UTC(2026, 11, 13, 10, 0, 0);
-  for (let i = 0; i < 3; i++) assert.equal((await handleAnswer(req({ text: "w" }), env, t0 + i * 61000)).status, 200);
-  const r = await handleAnswer(req({ text: "w" }), env, t0 + 5 * 61000);
+  for (let i = 0; i < 35; i++) assert.equal((await handleAnswer(req({ text: "w" }), env, t0 + i * 61000)).status, 200);
+  const r = await handleAnswer(req({ text: "w" }), env, t0 + 40 * 61000);
   assert.equal(r.status, 429);
-  assert.equal((await r.json()).error, "daily_limit");
+  const lim = await r.json();
+  assert.equal(lim.error, "daily_limit");
+  assert.equal(lim.limit, 35);
+  assert.equal(lim.plan, "guest");
   // Новые сутки по UTC — снова можно.
   assert.equal((await handleAnswer(req({ text: "w" }), env, t0 + 24 * 3600 * 1000)).status, 200);
 
@@ -94,9 +74,9 @@ test("rejects bad requests", async () => {
   assert.equal((await worker.fetch(req({ text: "w" }, { "x-fcm-device": "short" }), env)).status, 400);
   assert.equal((await worker.fetch(req({ text: "" }), env)).status, 400);
   assert.equal((await worker.fetch(req({ text: "x".repeat(501) }), env)).status, 400);
-  assert.equal((await worker.fetch(req({ task: "summary", text: "x".repeat(3000) }), env)).status, 200);
+  assert.equal((await worker.fetch(req({ task: "summary", text: "x".repeat(3000) }), env)).status, 403);
   assert.equal((await worker.fetch(new Request("https://x/v1/answer", { method: "GET" }), env)).status, 404);
-  assert.equal(calls.length, 1);
+  assert.equal(calls.length, 0);
 });
 
 test("prompt keeps quotes inert and language sane", () => {

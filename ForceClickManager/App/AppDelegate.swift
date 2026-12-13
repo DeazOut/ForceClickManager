@@ -146,6 +146,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !settings.onboardingDone {
             WindowManager.shared.showOnboarding()
         }
+
+        // Аккаунт Force Click Cloud: тариф вошедшего пользователя и уведомление после входа.
+        NotificationCenter.default.addObserver(forName: .cloudSignedIn, object: nil, queue: .main) { [weak self] note in
+            let who = note.object as? String ?? ""
+            Task { @MainActor in
+                self?.coordinator.toast.show(who.isEmpty ? L("Вы вошли в Force Click Cloud") : LF("Вы вошли: %@", who), near: NSEvent.mouseLocation, seconds: 2.5)
+            }
+        }
+        if CloudAccount.shared.signedIn {
+            Task { await CloudAccount.shared.refresh() }
+        }
+        if DemoShots.requestedDirectory() == nil, settings.onboardingDone {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.migrateToCloudIfNeeded() }
+        }
+    }
+
+    /// Возврат из браузера после входа: forceclickmanager://auth?code=…
+    func application(_ application: NSApplication, open urls: [URL]) {
+        for url in urls { CloudAccount.shared.handle(url: url) }
+    }
+
+    /// Один раз после обновления: кто пользовался словарём macOS (источник по умолчанию до 1.0.1),
+    /// переходит на Force Click Cloud и может сразу вернуть словарь.
+    private func migrateToCloudIfNeeded() {
+        let key = "cloudMigration1"
+        let d = UserDefaults.standard
+        guard !d.bool(forKey: key) else { return }
+        d.set(true, forKey: key)
+        guard settings.provider == .dictionary else { return }
+        settings.provider = .cloud
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = L("Ответы теперь даёт Force Click Cloud")
+        alert.informativeText = L("Бесплатная нейросеть объясняет и переводит слова и фразы на любом языке — без ключей и настройки. Вернуть словарь macOS можно в «Настройки → Ответ».")
+        alert.addButton(withTitle: L("Хорошо"))
+        alert.addButton(withTitle: L("Вернуть словарь"))
+        if alert.runModal() == .alertSecondButtonReturn {
+            settings.provider = .dictionary
+        }
     }
 
     private func checkPermissions() {

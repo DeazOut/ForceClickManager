@@ -76,7 +76,7 @@ Force Click Manager updates itself. Once a day it checks the latest release on G
 
 | Source | Price | Where your text goes |
 |---|---|---|
-| **Force Click Cloud** (default) | free, no key, 100 answers a day | our Cloudflare Worker, then Workers AI |
+| **Force Click Cloud** (default) | free, no key: 35 answers a day, 50 with a free account, unlimited with Pro | our Cloudflare Worker, then Workers AI |
 | macOS Dictionary | free, offline | nowhere |
 | **GLM-4.7-Flash** by Z.ai | free, needs a free key from [z.ai](https://z.ai) | api.z.ai |
 | OpenRouter free models | free, ~50 requests/day | OpenRouter and the model provider |
@@ -85,6 +85,19 @@ Force Click Manager updates itself. Once a day it checks the latest release on G
 | Any OpenAI-compatible API (DeepSeek, Groq, LM Studio…) | depends | the URL you set |
 
 Or skip AI entirely: the **Open Google** mode just opens a normal Google search for the word. Keys are stored in the macOS Keychain.
+
+## Account and Pro
+
+Everything works without an account. Signing in with Google or Yandex (*Settings → Account*) raises the daily limits; **Force Click Pro** removes them.
+
+| | Without an account | Free account | Pro |
+|---|---|---|---|
+| AI answers (Force Click Cloud) | 35 a day | 50 a day | unlimited |
+| Currency conversions | 5 a day | 15 a day | unlimited |
+| Page summaries from links (Force Click Cloud) | — | — | ✓ |
+| Units, dates, maps, link previews | ✓ | ✓ | ✓ |
+
+Pro will cost $1.5 a month or $12 a year; payments are coming soon. Your own answer source (Ollama or your own API key) is never limited. Account page: [force-click-cloud.deazout.workers.dev/account](https://force-click-cloud.deazout.workers.dev/account).
 
 ## How you trigger it
 
@@ -98,7 +111,7 @@ Or skip AI entirely: the **Open Google** mode just opens a normal Google search 
 
 ## Privacy
 
-- The default source, **Force Click Cloud**, sends only the word, the sentence around it, the task and the answer language, plus a random install ID used to count the daily limit. The server keeps nothing but per-ID and per-IP counters for the current day; text and answers are not stored or logged. Its code is in [`server/`](server).
+- The default source, **Force Click Cloud**, sends only the word, the sentence around it, the task and the answer language, plus a random install ID used to count the daily limit. Text and answers are not stored or logged; only today's request counters are kept. If you sign in, the server stores your Google or Yandex account ID, email, name and plan — delete the account at any time on the account page. Full text: [privacy](https://force-click-cloud.deazout.workers.dev/privacy). Its code is in [`server/`](server).
 - Prefer nothing to leave your Mac? Pick the macOS Dictionary or Ollama in *Settings → Answer*.
 - Only a small fragment around the pointer is read — never the whole document. No screenshots. The clipboard changes only when you press Copy.
 - Password fields and excluded apps (password managers by default) are skipped.

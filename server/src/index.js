@@ -1,14 +1,23 @@
-// Force Click Cloud — бесплатный сервер ответов для Force Click Manager на Cloudflare Workers.
+// Force Click Cloud — сервер ответов, аккаунтов и лимитов для Force Click Manager на Cloudflare Workers.
 //
-// POST /v1/answer  { task, text, context?, language }  + заголовок X-FCM-Device
-//   → 200 { answer, remaining }
-//   → 429 { error: "daily_limit" | "too_fast" | "service_limit" }
+// POST /v1/answer   { task, text, context?, language } + X-FCM-Device [+ Authorization: Bearer <token>]
+//   → 200 { answer, remaining, limit, plan }
+//   → 429 { error: "daily_limit" | "too_fast" | "service_limit", limit, plan } · 403 { error: "pro_required" }
+// POST /v1/use      { feature: "currency" } → 200 { ok, remaining, limit, plan } | 429
+// GET  /v1/me       → { plan, signedIn, email, name, proUntil, limits, used, prices, cabinet }
+// POST /v1/auth/token { code, verifier } → { token } · POST /v1/logout
+// Сайт: /account, /admin, /privacy, /auth/<google|yandex>, /auth/callback/<provider>
 //
-// Модель работает в Workers AI (без внешних ключей). Если бесплатные «нейроны» на сегодня закончились
-// и задан запасной OpenAI-совместимый провайдер (FALLBACK_URL + секрет FALLBACK_KEY) — ответ даёт он.
-// Тексты пользователей нигде не сохраняются и не пишутся в журналы.
+// Модель работает в Workers AI (без внешних ключей). Тексты пользователей нигде не сохраняются и не пишутся в журналы.
 
 import { buildMessages, cleanAnswer, validate } from "./prompt.js";
+import { canSummarize, limitsFor, PRICES, UNLIMITED } from "./plans.js";
+import { consumeAuthCode, createSession, deleteSession, deleteUser, findUsersByEmail, grantPro, planOf, stats, userForToken } from "./db.js";
+import { finishAuth, isConfigured, startAuth } from "./auth.js";
+import {
+  accountPage, adminMessage, adminPage, cookieToken, deletedPage, errorPage, forbiddenPage, langOf, loginDonePage,
+  notConfiguredPage, privacyPage, homePage, sessionCookie, clearCookie,
+} from "./pages.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
 
@@ -25,36 +34,67 @@ const DEVICE_RE = /^[A-Za-z0-9-]{16,64}$/;
 
 // MARK: - Лимиты
 
-/** Счётчик запросов для одного ключа (устройство или IP): сутки (UTC) и текущая минута. */
+/** Счётчики одного ключа (устройство, аккаунт или IP): по имени за сутки (UTC) и общий за текущую минуту. */
 export class Quota {
   constructor(state) {
     this.storage = state.storage;
   }
 
   async fetch(request) {
-    const { daily, perMinute, now } = await request.json();
+    const { op = "take", counter = "ai", daily = 0, perMinute = 0, now } = await request.json();
     const t = typeof now === "number" ? now : Date.now();
     const day = new Date(t).toISOString().slice(0, 10);
     const minute = Math.floor(t / 60000);
-    const s = (await this.storage.get("s")) || { day, n: 0, minute, m: 0 };
-    if (s.day !== day) { s.day = day; s.n = 0; }
+    const s = (await this.storage.get("s")) || {};
+    if (!s.c) s.c = {};
+    if (typeof s.n === "number") { s.c.ai = s.n; delete s.n; } // формат до счётчиков по имени
+    if (s.day !== day) { s.day = day; s.c = {}; }
     if (s.minute !== minute) { s.minute = minute; s.m = 0; }
-    if (s.n >= daily) return Response.json({ ok: false, reason: "daily_limit", remaining: 0 });
-    if (s.m >= perMinute) return Response.json({ ok: false, reason: "too_fast", remaining: daily - s.n });
-    s.n += 1;
-    s.m += 1;
+    if (op === "peek") return Response.json({ used: s.c });
+    const used = s.c[counter] || 0;
+    if (used >= daily) return Response.json({ ok: false, reason: "daily_limit", remaining: 0, used });
+    if (perMinute > 0 && (s.m || 0) >= perMinute) return Response.json({ ok: false, reason: "too_fast", remaining: daily - used, used });
+    s.c[counter] = used + 1;
+    s.m = (s.m || 0) + 1;
     await this.storage.put("s", s);
-    return Response.json({ ok: true, remaining: daily - s.n });
+    return Response.json({ ok: true, remaining: daily - used - 1, used: used + 1 });
   }
 }
 
-async function take(env, key, daily, perMinute, now) {
+async function quotaCall(env, key, body) {
   const stub = env.QUOTA.get(env.QUOTA.idFromName(key));
-  const r = await stub.fetch("https://quota/take", {
-    method: "POST",
-    body: JSON.stringify({ daily, perMinute, now }),
-  });
+  const r = await stub.fetch("https://quota/", { method: "POST", body: JSON.stringify(body) });
   return r.json();
+}
+
+export function take(env, key, counter, daily, perMinute, now) {
+  return quotaCall(env, key, { op: "take", counter, daily, perMinute, now });
+}
+
+export async function peek(env, key, now) {
+  return (await quotaCall(env, key, { op: "peek", now })).used || {};
+}
+
+// MARK: - Кто спрашивает
+
+function bearer(request) {
+  const m = (request.headers.get("authorization") || "").match(/^Bearer\s+([A-Za-z0-9_-]{20,200})$/);
+  return m ? m[1] : null;
+}
+
+/** { user, plan, key } — key для счётчиков: u:<id> для вошедших, d:<устройство> для гостей. */
+async function identify(request, env, now) {
+  let user = null;
+  try { user = await userForToken(env.DB, bearer(request), now); } catch { user = null; }
+  const plan = planOf(user, env, now);
+  const device = request.headers.get("x-fcm-device") || "";
+  return { user, plan, key: user ? "u:" + user.id : DEVICE_RE.test(device) ? "d:" + device : null };
+}
+
+/** Общий счётчик для админки; не тормозит ответ. */
+function countGlobal(env, ctx, counter, now) {
+  const p = take(env, "g:stats", counter, 1e9, 0, now).catch(() => {});
+  if (ctx && ctx.waitUntil) ctx.waitUntil(p);
 }
 
 // MARK: - Модель
@@ -144,27 +184,27 @@ async function askFallback(env, messages, maxTokens) {
   return answer ? { answer, model: env.FALLBACK_MODEL } : null;
 }
 
-// MARK: - Обработчик
+// MARK: - API приложения
 
-export async function handleAnswer(request, env, now = Date.now()) {
-  const device = request.headers.get("x-fcm-device") || "";
-  if (!DEVICE_RE.test(device)) return json(400, { error: "bad_device" });
+export async function handleAnswer(request, env, now = Date.now(), ctx) {
+  const id = await identify(request, env, now);
+  if (!id.key) return json(400, { error: "bad_device" });
   if (Number(request.headers.get("content-length") || 0) > 16384) return json(413, { error: "too_large" });
 
   let body;
   try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
   const v = validate(body);
   if (!v.ok) return json(400, { error: v.error });
+  if (v.value.task === "summary" && !canSummarize(id.plan)) return json(403, { error: "pro_required", plan: id.plan });
 
-  const daily = num(env.DEVICE_DAILY, 100);
+  const limit = limitsFor(id.plan).ai;
   const perMinute = num(env.PER_MINUTE, 15);
-  const ip = request.headers.get("cf-connecting-ip") || "unknown";
-  const [d, i] = await Promise.all([
-    take(env, "d:" + device, daily, perMinute, now),
-    take(env, "ip:" + ip, num(env.IP_DAILY, 400), perMinute * 3, now),
-  ]);
-  if (!d.ok) return json(429, { error: d.reason, limit: daily });
-  if (!i.ok) return json(429, { error: i.reason, limit: daily });
+  const checks = [take(env, id.key, "ai", limit, perMinute, now)];
+  // IP-предел — защита от сброса номера устройства; вошедших он не касается.
+  if (!id.user) checks.push(take(env, "ip:" + (request.headers.get("cf-connecting-ip") || "unknown"), "ai", num(env.IP_DAILY, 400), perMinute * 3, now));
+  const [d, i] = await Promise.all(checks);
+  if (!d.ok) return json(429, { error: d.reason, limit, plan: id.plan });
+  if (i && !i.ok) return json(429, { error: i.reason, limit, plan: id.plan });
 
   const messages = buildMessages(v.value);
   const maxTokens = v.value.task === "summary" ? 320 : 220;
@@ -177,21 +217,154 @@ export async function handleAnswer(request, env, now = Date.now()) {
       if (e instanceof ServiceLimit) limited = true; else throw e;
     }
     if (!res) res = await askFallback(env, messages, maxTokens);
-    if (!res) return limited ? json(429, { error: "service_limit" }) : json(503, { error: "unavailable" });
-    return json(200, { answer: res.answer, remaining: d.remaining });
+    if (!res) return limited ? json(429, { error: "service_limit", limit, plan: id.plan }) : json(503, { error: "unavailable" });
+    countGlobal(env, ctx, "ai", now);
+    return json(200, { answer: res.answer, remaining: d.remaining, limit, plan: id.plan });
   } catch {
     return json(503, { error: "unavailable" });
   }
 }
 
+export async function handleUse(request, env, now = Date.now(), ctx) {
+  const id = await identify(request, env, now);
+  if (!id.key) return json(400, { error: "bad_device" });
+  let body;
+  try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
+  const feature = body && body.feature;
+  if (feature !== "currency") return json(400, { error: "bad_feature" });
+  const limit = limitsFor(id.plan).currency;
+  const r = await take(env, id.key, feature, limit, 60, now);
+  if (!r.ok) return json(429, { error: r.reason, limit, plan: id.plan });
+  countGlobal(env, ctx, feature, now);
+  return json(200, { ok: true, remaining: r.remaining, limit, plan: id.plan });
+}
+
+export async function handleMe(request, env, now = Date.now()) {
+  const id = await identify(request, env, now);
+  const used = id.key ? await peek(env, id.key, now) : {};
+  const u = id.user;
+  return json(200, {
+    plan: id.plan,
+    signedIn: Boolean(u),
+    email: u ? u.email : null,
+    name: u ? u.name : null,
+    proUntil: u && Number(u.pro_until) > now ? new Date(Number(u.pro_until)).toISOString() : null,
+    limits: limitsFor(id.plan),
+    used: { ai: used.ai || 0, currency: used.currency || 0 },
+    unlimited: UNLIMITED,
+    prices: PRICES,
+    providers: { google: isConfigured(env, "google"), yandex: isConfigured(env, "yandex") },
+    cabinet: new URL(request.url).origin + "/account",
+  });
+}
+
+async function handleToken(request, env, now) {
+  if (!env.DB) return json(503, { error: "accounts_unavailable" });
+  let body;
+  try { body = await request.json(); } catch { return json(400, { error: "bad_json" }); }
+  const userId = await consumeAuthCode(env.DB, String(body.code || ""), String(body.verifier || ""), now);
+  if (!userId) return json(400, { error: "bad_code" });
+  return json(200, { token: await createSession(env.DB, userId, "app", now) });
+}
+
+async function handleLogout(request, env) {
+  await deleteSession(env.DB, bearer(request));
+  return json(200, { ok: true });
+}
+
+// MARK: - Сайт
+
+function sameOrigin(request) {
+  const origin = request.headers.get("origin");
+  return !origin || origin === new URL(request.url).origin;
+}
+
+function redirect(location, headers = {}) {
+  return new Response(null, { status: 303, headers: { location, "cache-control": "no-store", ...headers } });
+}
+
+async function webUser(request, env, now) {
+  try { return await userForToken(env.DB, cookieToken(request), now); } catch { return null; }
+}
+
+async function handleAccount(request, env, now, message) {
+  const lang = langOf(request);
+  const user = await webUser(request, env, now);
+  const plan = planOf(user, env, now);
+  const used = user ? await peek(env, "u:" + user.id, now) : {};
+  return accountPage(lang, {
+    user, plan, limits: limitsFor(plan), used: { ai: used.ai || 0, currency: used.currency || 0 }, prices: PRICES,
+    configured: { google: isConfigured(env, "google"), yandex: isConfigured(env, "yandex") }, message,
+  });
+}
+
+async function handleAdmin(request, env, now) {
+  const lang = langOf(request);
+  const user = await webUser(request, env, now);
+  if (planOf(user, env, now) !== "owner") return forbiddenPage(lang);
+  let message = null;
+  if (request.method === "POST") {
+    if (!sameOrigin(request)) return forbiddenPage(lang);
+    const form = await request.formData();
+    const email = String(form.get("email") || "").trim();
+    const months = Math.max(0, Math.min(120, parseInt(form.get("months"), 10) || 0));
+    const users = email ? await findUsersByEmail(env.DB, email) : [];
+    for (const u of users) await grantPro(env.DB, u.id, months, now);
+    message = users.length ? adminMessage(lang, "ok", `${email} — ${months > 0 ? "Pro +" + months : "Pro ✕"}`) : adminMessage(lang, "missing");
+  }
+  const s = await stats(env.DB, now);
+  const g = await peek(env, "g:stats", now).catch(() => ({}));
+  return adminPage(lang, { ...s, answersToday: g.ai || 0 }, message);
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
-    if (request.method === "GET" && url.pathname === "/") {
+    const path = url.pathname;
+    const method = request.method;
+    const now = Date.now();
+    const lang = langOf(request);
+
+    if (method === "GET" && path === "/") {
+      // Браузеру — домашняя страница (нужна Google для экрана входа), программам — статус.
+      if ((request.headers.get("accept") || "").includes("text/html")) return homePage(lang);
       return json(200, { service: "Force Click Cloud", ok: true });
     }
-    if (request.method === "POST" && url.pathname === "/v1/answer") {
-      return handleAnswer(request, env);
+    if (method === "POST" && path === "/v1/answer") return handleAnswer(request, env, now, ctx);
+    if (method === "POST" && path === "/v1/use") return handleUse(request, env, now, ctx);
+    if (method === "GET" && path === "/v1/me") return handleMe(request, env, now);
+    if (method === "POST" && path === "/v1/auth/token") return handleToken(request, env, now);
+    if (method === "POST" && path === "/v1/logout") return handleLogout(request, env);
+
+    if (method === "GET" && path === "/privacy") return privacyPage(lang);
+    if (method === "GET" && path === "/account") return handleAccount(request, env, now);
+    if (method === "POST" && path === "/account/logout") {
+      if (!sameOrigin(request)) return forbiddenPage(lang);
+      await deleteSession(env.DB, cookieToken(request));
+      return redirect("/account", { "set-cookie": clearCookie() });
+    }
+    if (method === "POST" && path === "/account/delete") {
+      if (!sameOrigin(request)) return forbiddenPage(lang);
+      const user = await webUser(request, env, now);
+      if (user) await deleteUser(env.DB, user.id);
+      return deletedPage(lang);
+    }
+    if (path === "/admin" && (method === "GET" || method === "POST")) return handleAdmin(request, env, now);
+    if (path === "/admin/grant" && method === "POST") return handleAdmin(request, env, now);
+
+    const auth = path.match(/^\/auth\/(callback\/)?(google|yandex)$/);
+    if (auth && method === "GET") {
+      const provider = auth[2];
+      if (!auth[1]) {
+        const r = await startAuth(request, env, provider, now);
+        if (r instanceof Response) return r;
+        return r.error === "not_configured" ? notConfiguredPage(lang, provider) : errorPage(lang, "failed");
+      }
+      const r = await finishAuth(request, env, provider, now);
+      if (r.error === "not_configured") return notConfiguredPage(lang, provider);
+      if (r.error) return errorPage(lang, r.error);
+      if (r.kind === "app") return loginDonePage(lang, r.code);
+      return redirect("/account", { "set-cookie": sessionCookie(r.token) });
     }
     return json(404, { error: "not_found" });
   },

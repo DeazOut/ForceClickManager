@@ -4,9 +4,10 @@ Free answer server for Force Click Manager on Cloudflare Workers. The app's defa
 
 - **Model:** Workers AI (`@cf/google/gemma-4-26b-a4b-it`, with fallbacks `glm-4.7-flash` and `llama-3.2-3b`). No third-party keys. Free plan: 10,000 neurons/day ≈ 1,300–1,500 short answers/day.
 - **Speed:** typically 1.3–2 s per answer. If a model is silent for `HEDGE_MS` (3.5 s), the next one starts in parallel and the first answer wins; `TIMEOUT_MS` (12 s) is the overall limit.
-- **Limits:** 100 answers/day per device, 400/day per IP, 15/minute (Durable Objects on SQLite, free plan). Change them in `wrangler.jsonc`; keep `CloudConfig.dailyLimit` in the app in sync.
+- **Plans and limits** (`src/plans.js`, keep `CloudPlan` in the app in sync): guest 35 answers + 5 currency conversions a day, free account 50 + 15, Pro 500 + unlimited, owner unlimited; page summaries — Pro only. Guests are also limited to 400/day per IP; 15 requests/minute (Durable Objects on SQLite).
+- **Accounts:** sign-in with Google and Yandex (OAuth), D1 database `fcm` (`schema.sql`), account page `/account`, owner admin `/admin` (grant Pro by email), `/privacy`. Secrets (Cloudflare dashboard → Worker → Settings → Variables and Secrets): `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `YANDEX_CLIENT_ID`, `YANDEX_CLIENT_SECRET`, `OWNER_EMAILS`. Redirect URIs: `/auth/callback/google`, `/auth/callback/yandex`.
 - **Abuse protection:** the server builds the prompt itself (the text is a quotation, max 500 characters; 3,500 for page summaries), so it can't be used as a general-purpose LLM proxy.
-- **Privacy:** texts are not stored or logged. Only an anonymous random device ID is used for the daily counter.
+- **Privacy:** texts are not stored or logged. Daily counters use a random install ID, the account and the IP. Signed-in users: provider account ID, email, name, plan; tokens are stored as SHA-256 only.
 - **When free neurons run out:** the server answers `429 service_limit`, and the app suggests another source. Optionally set a paid fallback (any OpenAI-compatible API): `FALLBACK_URL`, `FALLBACK_MODEL` in `vars` and `npx wrangler secret put FALLBACK_KEY`. With the Workers Paid plan ($5/month) Workers AI also continues past the free allocation at $0.011 per 1,000 neurons.
 
 ## Deploy
@@ -17,6 +18,8 @@ Requires Node.js 18+ and a free Cloudflare account.
 cd server
 npm test                 # local tests, no network
 npx wrangler login       # opens the browser, click Allow
+npx wrangler d1 create fcm   # put the id into wrangler.jsonc
+npx wrangler d1 execute fcm --remote --file schema.sql
 npx wrangler deploy      # prints https://force-click-cloud.<your-subdomain>.workers.dev
 ```
 

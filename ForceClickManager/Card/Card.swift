@@ -5,6 +5,15 @@ import Combine
 enum CardAction {
     case task(AnswerTask)
     case copy, google, retry, useSelection, openAccessibility, openSettings, close
+    case signIn(CloudLoginProvider)
+    case openPro
+}
+
+/// Что предложить, когда лимит Force Click Cloud кончился.
+enum Upsell: Equatable {
+    case signIn   // гостю — войти
+    case pro      // с аккаунтом — Pro
+    case none     // предел Pro — просто сообщение
 }
 
 final class CardModel: ObservableObject {
@@ -12,6 +21,7 @@ final class CardModel: ObservableObject {
         case loading
         case answer(String)
         case error(String, retry: Bool)
+        case upsell(String, Upsell)
         case info(String)
         case confirmSelection
         case permission
@@ -98,6 +108,13 @@ struct CardView: View {
                     Button(L("Настройки…")) { model.onAction(.openSettings) }
                 }.controlSize(.small)
             }
+        case .upsell(let msg, let kind):
+            VStack(alignment: .leading, spacing: 8) {
+                Label(msg, systemImage: kind == .signIn ? "person.crop.circle.badge.plus" : "star.circle")
+                    .font(.system(size: 12))
+                    .fixedSize(horizontal: false, vertical: true)
+                UpsellButtons(kind: kind) { model.onAction($0) }
+            }
         case .info(let msg):
             Text(msg).font(.system(size: 13)).foregroundStyle(.secondary)
         case .confirmSelection:
@@ -147,6 +164,28 @@ struct CardView: View {
     private var isAnswer: Bool {
         if case .answer = model.state { return true }
         return false
+    }
+}
+
+/// Кнопки «Войти через …» или «Подробнее о Pro» — в карточке ответа и в умных карточках.
+struct UpsellButtons: View {
+    let kind: Upsell
+    let action: (CardAction) -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            switch kind {
+            case .signIn:
+                ForEach(CloudLoginProvider.allCases) { p in
+                    Button(p.buttonTitle) { action(.signIn(p)) }
+                }
+            case .pro:
+                Button(L("Подробнее о Pro")) { action(.openPro) }
+            case .none:
+                EmptyView()
+            }
+        }
+        .controlSize(.small)
     }
 }
 

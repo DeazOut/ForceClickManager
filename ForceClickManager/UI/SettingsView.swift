@@ -5,6 +5,7 @@ import AppKit
 struct SettingsView: View {
     var body: some View {
         TabView {
+            AccountSettingsTab().tabItem { Label(L("Аккаунт"), systemImage: "person.crop.circle") }
             ActivationSettingsTab().tabItem { Label(L("Вызов"), systemImage: "hand.tap") }
             ResultSettingsTab().tabItem { Label(L("Результат"), systemImage: "text.bubble") }
             AnswerSettingsTab().tabItem { Label(L("Ответ"), systemImage: "sparkles") }
@@ -192,6 +193,105 @@ struct AnswerSettingsTab: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+// MARK: - Аккаунт
+
+@MainActor
+struct AccountSettingsTab: View {
+    @ObservedObject var account = CloudAccount.shared
+
+    var body: some View {
+        Form {
+            Section("Force Click Cloud") {
+                HStack(alignment: .top) {
+                    if account.signedIn {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(account.displayName).font(.headline)
+                            if let e = account.email, e != account.displayName {
+                                Text(e).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        Text(L("Вы не вошли."))
+                    }
+                    Spacer()
+                    PlanBadge(plan: account.plan)
+                }
+                if !account.signedIn {
+                    Text(LF("С аккаунтом — %@ ответов нейросети и %@ пересчётов валют в день вместо %@ и %@. Pro снимает ограничения.",
+                            CloudPlan.free.defaultLimits.ai, CloudPlan.free.defaultLimits.currency,
+                            CloudPlan.guest.defaultLimits.ai, CloudPlan.guest.defaultLimits.currency))
+                        .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    HStack {
+                        ForEach(CloudLoginProvider.allCases) { p in
+                            Button(p.buttonTitle) { account.signIn(p) }
+                                .disabled(!account.providers.contains(p))
+                        }
+                    }
+                    ForEach(CloudLoginProvider.allCases.filter { !account.providers.contains($0) }) { p in
+                        Text(LF("Вход через %@ пока не настроен.", p.name)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if account.waitingForBrowser {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(L("Жду подтверждения входа в браузере…")).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+                if let e = account.errorText { StatusRow(ok: false, text: e) }
+                if !account.reachable { StatusRow(ok: false, text: L("Сервер аккаунтов недоступен.")) }
+            }
+            Section(L("Сегодня")) {
+                LabeledContent(L("Ответы нейросети"), value: "\(account.used.ai) / \(CloudPlan.limitText(account.limits.ai))")
+                LabeledContent(L("Пересчёт валют"), value: "\(account.used.currency) / \(CloudPlan.limitText(account.limits.currency))")
+                LabeledContent(L("Пересказ страниц"), value: account.plan.isPro ? L("включено") : L("только в Pro"))
+                Text(L("Лимиты действуют для Force Click Cloud и пересчёта валют. Свой источник ответов (Ollama, свой ключ) не ограничен."))
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            if account.plan != .owner {
+                Section("Force Click Pro") {
+                    if account.plan == .pro, let d = account.proUntil {
+                        Text(LF("Pro действует до %@", Self.dateText(d))).bold()
+                    }
+                    Text(LF("Без лимита ответов и пересчётов, пересказ страниц по ссылке. %@ в месяц или %@ в год.", account.prices.monthly, account.prices.yearly))
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(L("Оплата скоро")) {}.disabled(true)
+                }
+            }
+            Section {
+                HStack {
+                    Button(L("Личный кабинет…")) { account.openCabinet() }
+                    Button(L("Обновить")) { Task { await account.refresh() } }
+                    Spacer()
+                    if account.signedIn {
+                        Button(L("Выйти")) { Task { await account.signOut() } }
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task { await account.refresh() }
+    }
+
+    static func dateText(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.locale = Loc.locale
+        f.dateStyle = .long
+        f.timeStyle = .none
+        return f.string(from: d)
+    }
+}
+
+struct PlanBadge: View {
+    let plan: CloudPlan
+    var body: some View {
+        Text(plan.title)
+            .font(.caption.bold())
+            .padding(.horizontal, 8).padding(.vertical, 2)
+            .background(Capsule().fill(plan.isPro ? Color.yellow : Color.secondary.opacity(0.2)))
+            .foregroundStyle(plan.isPro ? Color.black : Color.primary)
     }
 }
 

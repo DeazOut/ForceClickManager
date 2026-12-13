@@ -87,8 +87,8 @@ final class ProviderTests: XCTestCase {
         XCTAssertFalse(ProviderID.cloud.needsKey)
         XCTAssertTrue(ProviderID.cloud.isCloud)
         XCTAssertTrue(CloudConfig.endpoint.hasPrefix("https://"))
-        let id = CloudClient.deviceID
-        XCTAssertEqual(id, CloudClient.deviceID)
+        let id = CloudAPI.deviceID
+        XCTAssertEqual(id, CloudAPI.deviceID)
         XCTAssertGreaterThanOrEqual(id.count, 16)
     }
 

@@ -1,0 +1,220 @@
+// HTML-страницы: кабинет, админка, приватность, итог входа. Русский или английский — по языку браузера.
+
+import { UNLIMITED } from "./plans.js";
+
+const T = {
+  ru: {
+    account: "Аккаунт", signInTitle: "Войдите в Force Click Manager",
+    signInText: "С аккаунтом — 50 ответов нейросети и 15 пересчётов валют в день вместо 35 и 5. Pro снимает ограничения.",
+    google: "Войти через Google", yandex: "Войти через Яндекс", notConfigured: "Вход через %s пока не настроен.",
+    plan: { guest: "Гость", free: "Бесплатный", pro: "Pro", owner: "Владелец" },
+    today: "Сегодня", answers: "Ответы нейросети", currency: "Пересчёт валют", summary: "Пересказ страниц",
+    unlimited: "без лимита", onlyPro: "только в Pro", included: "включено",
+    proTitle: "Force Click Pro", proPerks: "Без лимита ответов и пересчётов, пересказ страниц по ссылке.",
+    perMonth: "в месяц", perYear: "в год", soon: "Оплата скоро", proUntil: "Pro действует до %s",
+    logout: "Выйти", del: "Удалить аккаунт", delConfirm: "Да, удалить аккаунт навсегда",
+    delNote: "Удаляются имя, почта, тариф и все входы. Восстановить нельзя.",
+    admin: "Администрирование", download: "Скачать приложение", privacy: "Приватность",
+    tagline: "Сильно нажмите на слово в любой программе Mac — и сразу получите перевод, объяснение, пересчёт валют и единиц, карту по адресу.",
+    homeText: "Force Click Manager — бесплатное приложение для macOS. Force Click Cloud — его сервер с нейросетью.",
+    doneTitle: "Вход выполнен", doneText: "Вернитесь в Force Click Manager — он уже знает, что вы вошли.",
+    openApp: "Открыть Force Click Manager", doneHint: "Если приложение не открылось само, нажмите кнопку.",
+    errTitle: "Не удалось войти", errDenied: "Вход отменён.", errExpired: "Ссылка устарела. Начните вход заново.",
+    errFailed: "Провайдер не подтвердил вход. Попробуйте ещё раз.", back: "Вернуться",
+    users: "Пользователей", pros: "Pro сейчас", newToday: "Новых сегодня", activeToday: "Активных сегодня",
+    grant: "Выдать Pro", revoke: "Снять Pro", email: "Почта", months: "Месяцев", grantOk: "Готово: %s",
+    notFound: "Пользователь с такой почтой не найден.", forbidden: "Только для владельца.",
+    deleted: "Аккаунт удалён.",
+    privacyText: [
+      "Force Click Cloud получает слово или фрагмент, предложение вокруг него, задачу и язык ответа. Эти тексты не сохраняются и не пишутся в журналы.",
+      "Для дневных лимитов считается число запросов за текущие сутки по случайному номеру установки приложения, аккаунту и IP-адресу. Счётчики обнуляются каждые сутки.",
+      "Если вы вошли, мы храним идентификатор от Google или Яндекса, почту, имя, тариф и даты входа. Токены входа хранятся только в виде хеша.",
+      "Аккаунт можно удалить в кабинете в любой момент — данные удаляются сразу.",
+      "Данные не продаются и не передаются третьим лицам. Сервер работает на Cloudflare.",
+    ],
+  },
+  en: {
+    account: "Account", signInTitle: "Sign in to Force Click Manager",
+    signInText: "With an account you get 50 AI answers and 15 currency conversions a day instead of 35 and 5. Pro removes the limits.",
+    google: "Sign in with Google", yandex: "Sign in with Yandex", notConfigured: "Sign-in with %s is not set up yet.",
+    plan: { guest: "Guest", free: "Free", pro: "Pro", owner: "Owner" },
+    today: "Today", answers: "AI answers", currency: "Currency conversions", summary: "Page summaries",
+    unlimited: "unlimited", onlyPro: "Pro only", included: "included",
+    proTitle: "Force Click Pro", proPerks: "Unlimited answers and conversions, page summaries from links.",
+    perMonth: "per month", perYear: "per year", soon: "Payments coming soon", proUntil: "Pro is active until %s",
+    logout: "Sign out", del: "Delete account", delConfirm: "Yes, delete my account forever",
+    delNote: "Your name, email, plan and sign-ins are deleted. This cannot be undone.",
+    admin: "Admin", download: "Download the app", privacy: "Privacy",
+    tagline: "Force Click any word in any Mac app and instantly get a translation, an explanation, currency and unit conversions, a map for an address.",
+    homeText: "Force Click Manager is a free macOS app. Force Click Cloud is its AI server.",
+    doneTitle: "You're signed in", doneText: "Go back to Force Click Manager — it already knows you're signed in.",
+    openApp: "Open Force Click Manager", doneHint: "If the app didn't open by itself, press the button.",
+    errTitle: "Couldn't sign in", errDenied: "Sign-in was cancelled.", errExpired: "This link has expired. Start signing in again.",
+    errFailed: "The provider didn't confirm the sign-in. Please try again.", back: "Back",
+    users: "Users", pros: "Pro now", newToday: "New today", activeToday: "Active today",
+    grant: "Grant Pro", revoke: "Remove Pro", email: "Email", months: "Months", grantOk: "Done: %s",
+    notFound: "No user with this email.", forbidden: "Owner only.",
+    deleted: "Your account was deleted.",
+    privacyText: [
+      "Force Click Cloud receives the word or fragment, the sentence around it, the task and the answer language. These texts are not stored or logged.",
+      "To enforce daily limits we count today's requests per random app install ID, account and IP address. The counters reset every day.",
+      "If you sign in, we keep the Google or Yandex account ID, email, name, plan and sign-in dates. Sign-in tokens are stored only as hashes.",
+      "You can delete your account in your account page at any time — the data is deleted immediately.",
+      "Data is never sold or shared. The server runs on Cloudflare.",
+    ],
+  },
+};
+
+export function langOf(request) {
+  const a = (request.headers.get("accept-language") || "").toLowerCase();
+  return /^(ru|be|uk|kk)\b/.test(a.trim()) ? "ru" : "en";
+}
+
+export function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+const fmt = (s, v) => s.replace("%s", v);
+
+const CSS = `
+:root{--bg:#f6f5f2;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:#e3e1dc;--accent:#e8a400;--accent-ink:#1d1d1f;--danger:#c0392b}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--card:#222;--text:#f2f2f2;--muted:#a1a1a6;--line:#333;--accent:#ffc83d;--accent-ink:#161616;--danger:#ff6b5b}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:40px 16px 64px}h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 10px}
+p{margin:6px 0}.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}
+.btn{display:block;width:100%;text-align:center;padding:12px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-weight:600;text-decoration:none;cursor:pointer;margin:8px 0}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.btn[disabled]{opacity:.55;cursor:default}
+.btn.danger{color:var(--danger)}.row{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.row:first-of-type{border-top:0}
+.badge{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:700}
+.prices{display:flex;gap:12px;margin:12px 0}.price{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}.price b{font-size:22px;display:block}
+input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);width:100%;margin:4px 0 8px}
+details summary{cursor:pointer;color:var(--danger)}footer{margin-top:28px;font-size:14px}footer a{color:var(--muted);margin-right:14px}
+.msg{padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:12px 0}`;
+
+export function html(lang, title, body, status = 200, extraHeaders = {}) {
+  const doc = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+  return new Response(doc, {
+    status,
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+      ...extraHeaders,
+    },
+  });
+}
+
+function footer(t, owner) {
+  return `<footer><a href="/account">${t.account}</a><a href="https://github.com/DeazOut/ForceClickManager/releases/latest">${t.download}</a><a href="/privacy">${t.privacy}</a>${owner ? `<a href="/admin">${t.admin}</a>` : ""}</footer>`;
+}
+
+const limitText = (t, n) => (n >= UNLIMITED ? t.unlimited : String(n));
+
+/** Кабинет. info: { user, plan, limits, used, prices, configured: {google, yandex}, message } */
+export function accountPage(lang, info) {
+  const t = T[lang];
+  const msg = info.message ? `<div class="msg">${esc(info.message)}</div>` : "";
+  if (!info.user) {
+    const btn = (p, title) => info.configured[p]
+      ? `<a class="btn${p === "google" ? " primary" : ""}" href="/auth/${p}">${title}</a>`
+      : `<button class="btn" disabled>${title}</button><p class="muted">${fmt(t.notConfigured, p === "google" ? "Google" : "Яндекс")}</p>`;
+    return html(lang, t.account, `${msg}<h1>${t.signInTitle}</h1><p class="muted">${t.signInText}</p>
+<div class="card">${btn("google", t.google)}${btn("yandex", t.yandex)}</div>${footer(t, false)}`);
+  }
+  const u = info.user;
+  const plan = info.plan;
+  const proActive = plan === "pro";
+  const usage = `<div class="card"><h2>${t.today}</h2>
+<div class="row"><span>${t.answers}</span><span>${info.used.ai} / ${limitText(t, info.limits.ai)}</span></div>
+<div class="row"><span>${t.currency}</span><span>${info.used.currency} / ${limitText(t, info.limits.currency)}</span></div>
+<div class="row"><span>${t.summary}</span><span>${plan === "pro" || plan === "owner" ? t.included : t.onlyPro}</span></div></div>`;
+  const until = proActive ? `<p><b>${fmt(t.proUntil, new Date(Number(u.pro_until)).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US"))}</b></p>` : "";
+  const pro = plan === "owner" ? "" : `<div class="card"><h2>${t.proTitle}</h2><p class="muted">${t.proPerks}</p>${until}
+<div class="prices"><div class="price"><b>${esc(info.prices.monthly)}</b>${t.perMonth}</div><div class="price"><b>${esc(info.prices.yearly)}</b>${t.perYear}</div></div>
+<button class="btn primary" disabled>${t.soon}</button></div>`;
+  return html(lang, t.account, `${msg}<h1>${esc(u.name || u.email || t.account)}</h1>
+<p class="muted">${esc(u.email || "")} · <span class="badge">${t.plan[plan]}</span></p>${usage}${pro}
+<form method="post" action="/account/logout"><button class="btn">${t.logout}</button></form>
+<details><summary>${t.del}</summary><p class="muted">${t.delNote}</p><form method="post" action="/account/delete"><button class="btn danger">${t.delConfirm}</button></form></details>
+${footer(t, plan === "owner")}`);
+}
+
+export function deletedPage(lang) {
+  const t = T[lang];
+  return html(lang, t.account, `<h1>${t.deleted}</h1>${footer(t, false)}`, 200, { "set-cookie": clearCookie() });
+}
+
+export function loginDonePage(lang, code) {
+  const t = T[lang];
+  const link = "forceclickmanager://auth?code=" + encodeURIComponent(code);
+  return html(lang, t.doneTitle, `<h1>${t.doneTitle}</h1><p>${t.doneText}</p>
+<div class="card"><a class="btn primary" href="${esc(link)}">${t.openApp}</a><p class="muted">${t.doneHint}</p></div>`, 200,
+  { refresh: "0;url=" + link });
+}
+
+export function errorPage(lang, error, status = 400) {
+  const t = T[lang];
+  const text = { denied: t.errDenied, expired: t.errExpired, failed: t.errFailed }[error] || t.errFailed;
+  return html(lang, t.errTitle, `<h1>${t.errTitle}</h1><p>${text}</p><a class="btn" href="/account">${t.back}</a>`, status);
+}
+
+export function notConfiguredPage(lang, provider) {
+  const t = T[lang];
+  return html(lang, t.errTitle, `<h1>${t.errTitle}</h1><p>${fmt(t.notConfigured, provider === "google" ? "Google" : "Яндекс")}</p><a class="btn" href="/account">${t.back}</a>`, 503);
+}
+
+export function forbiddenPage(lang) {
+  const t = T[lang];
+  return html(lang, t.admin, `<h1>${t.forbidden}</h1><a class="btn" href="/account">${t.back}</a>`, 403);
+}
+
+export function adminPage(lang, s, message) {
+  const t = T[lang];
+  const msg = message ? `<div class="msg">${esc(message)}</div>` : "";
+  return html(lang, t.admin, `<h1>${t.admin}</h1>${msg}
+<div class="card"><div class="row"><span>${t.users}</span><b>${s.users}</b></div><div class="row"><span>${t.pros}</span><b>${s.pro}</b></div>
+<div class="row"><span>${t.newToday}</span><b>${s.newToday}</b></div><div class="row"><span>${t.activeToday}</span><b>${s.activeToday}</b></div>
+<div class="row"><span>${t.answers} (${t.today.toLowerCase()})</span><b>${s.answersToday ?? "—"}</b></div></div>
+<div class="card"><h2>${t.grant}</h2><form method="post" action="/admin/grant">
+<label>${t.email}<input name="email" type="email" required autocomplete="off"></label>
+<label>${t.months}<input name="months" type="number" min="0" max="120" value="1" required></label>
+<button class="btn primary">${t.grant}</button></form>
+<form method="post" action="/admin/grant"><input name="email" type="email" required placeholder="${t.email}" autocomplete="off"><input type="hidden" name="months" value="0"><button class="btn">${t.revoke}</button></form></div>
+${footer(t, true)}`);
+}
+
+export function adminMessage(lang, key, value) {
+  const t = T[lang];
+  return key === "ok" ? fmt(t.grantOk, value) : t.notFound;
+}
+
+export function homePage(lang) {
+  const t = T[lang];
+  return html(lang, "Force Click Manager", `<h1>Force Click Manager</h1><p>${t.tagline}</p><p class="muted">${t.homeText}</p>
+<div class="card"><a class="btn primary" href="https://github.com/DeazOut/ForceClickManager/releases/latest">${t.download}</a>
+<a class="btn" href="https://github.com/DeazOut/ForceClickManager">GitHub</a><a class="btn" href="/account">${t.account}</a></div>${footer(t, false)}`);
+}
+
+export function privacyPage(lang) {
+  const t = T[lang];
+  return html(lang, t.privacy, `<h1>${t.privacy}</h1><div class="card">${t.privacyText.map((p) => `<p>${esc(p)}</p>`).join("")}</div>${footer(t, false)}`);
+}
+
+// MARK: - Cookie сессии сайта
+
+export const COOKIE = "fcm_s";
+
+export function sessionCookie(token, days = 30) {
+  return `${COOKIE}=${token}; Path=/; Max-Age=${days * 86400}; HttpOnly; Secure; SameSite=Lax`;
+}
+
+export function clearCookie() {
+  return `${COOKIE}=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax`;
+}
+
+export function cookieToken(request) {
+  const m = (request.headers.get("cookie") || "").match(/(?:^|;\s*)fcm_s=([A-Za-z0-9_-]{20,100})/);
+  return m ? m[1] : null;
+}

@@ -216,7 +216,15 @@ final class InvocationCoordinator {
             model.buttons = [copyLines(model), explainButton()]
             showSmart(title: text, subtitle: L("Сумма"), card: .info(model))
             if settings.currencyOnline {
-                Task { @MainActor [weak model] in
+                Task { @MainActor [weak self, weak model] in
+                    // Пересчёт валют считается на сервере по тарифу; без сети — пересчитываем.
+                    if case .denied(let limit, let plan) = await CloudAPI.use("currency") {
+                        guard let self, let model else { return }
+                        model.note = CloudUpsell.currency(limit: limit, plan: plan)
+                        model.buttons = self.upsellButtons(plan == .guest ? .signIn : .pro) + [self.copyLines(model)]
+                        model.objectWillChange.send()
+                        return
+                    }
                     do {
                         let r = try await CurrencyService.rates()
                         let lines = CurrencyRates.lines(amount: amount, currency: currency, rates: r.rates)
@@ -304,6 +312,11 @@ final class InvocationCoordinator {
 
     /// Краткий пересказ страницы из мини-браузера выбранной моделью.
     private func summarize(_ model: LinkPreviewModel) {
+        // Пересказ через Force Click Cloud — только в Pro. Со своим источником (Ollama, свой ключ) — без ограничений.
+        if settings.provider == .cloud, !CloudAccount.shared.plan.isPro {
+            showProForSummary(model)
+            return
+        }
         let client: AnswerProvider
         do { client = try AnswerProviderFactory.make(settings: settings) } catch {
             model.summary = message(for: error)
@@ -326,9 +339,20 @@ final class InvocationCoordinator {
                 model?.summarizing = false
                 switch result {
                 case .success(let a): model?.summary = a
-                case .failure(let e): model?.summary = self.message(for: e)
+                case .failure(let e):
+                    if case .cloudProRequired? = e as? AnswerError, let model { self.showProForSummary(model) }
+                    else { model?.summary = self.message(for: e) }
                 }
             })
+        }
+    }
+
+    private func showProForSummary(_ model: LinkPreviewModel) {
+        model.summarizing = false
+        model.summary = CloudUpsell.summary
+        if !model.buttons.contains(where: { $0.title == L("Подробнее о Pro") }) {
+            model.buttons += upsellButtons(.pro)
+            model.objectWillChange.send()
         }
     }
 
@@ -412,10 +436,36 @@ final class InvocationCoordinator {
             case .success(let answer):
                 self.card.model.state = .answer(answer)
             case .failure(let error):
+                if let upsell = Self.upsell(for: error) {
+                    self.card.model.state = .upsell(self.message(for: error), upsell)
+                    return
+                }
                 let retry = (error as? AnswerError)?.canRetry ?? true
                 self.card.model.state = .error(self.message(for: error), retry: retry)
             }
         })
+    }
+
+    /// Лимит Force Click Cloud: гостю — войти, с аккаунтом — Pro.
+    static func upsell(for error: Error) -> Upsell? {
+        switch error as? AnswerError {
+        case .cloudDailyLimit(_, let plan)?: return plan == .guest ? .signIn : plan == .free ? .pro : Upsell.none
+        case .cloudProRequired?: return .pro
+        default: return nil
+        }
+    }
+
+    private func upsellButtons(_ kind: Upsell) -> [SmartButton] {
+        switch kind {
+        case .signIn:
+            return CloudLoginProvider.allCases.map { p in
+                SmartButton(title: p.name, systemImage: "person.crop.circle") { [weak self] in self?.handle(.signIn(p)) }
+            }
+        case .pro:
+            return [SmartButton(title: L("Подробнее о Pro"), systemImage: "star.circle") { [weak self] in self?.handle(.openPro) }]
+        case .none:
+            return []
+        }
     }
 
     private func handle(_ action: CardAction) {
@@ -446,6 +496,12 @@ final class InvocationCoordinator {
             openSettings?()
         case .close:
             card.close()
+        case .signIn(let p):
+            card.close()
+            CloudAccount.shared.signIn(p)
+        case .openPro:
+            card.close()
+            CloudAccount.shared.openCabinet()
         }
     }
 
