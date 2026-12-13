@@ -76,6 +76,7 @@ Force Click Manager updates itself. Once a day it checks the latest release on G
 
 | Source | Price | Where your text goes |
 |---|---|---|
+| **Force Click Cloud** (default) | free, no key, 100 answers a day | our Cloudflare Worker, then Workers AI |
 | macOS Dictionary | free, offline | nowhere |
 | **GLM-4.7-Flash** by Z.ai | free, needs a free key from [z.ai](https://z.ai) | api.z.ai |
 | OpenRouter free models | free, ~50 requests/day | OpenRouter and the model provider |
@@ -97,7 +98,8 @@ Or skip AI entirely: the **Open Google** mode just opens a normal Google search 
 
 ## Privacy
 
-- Nothing is sent anywhere until you choose a cloud AI. The default source is the offline macOS Dictionary.
+- The default source, **Force Click Cloud**, sends only the word, the sentence around it, the task and the answer language, plus a random install ID used to count the daily limit. The server keeps nothing but per-ID and per-IP counters for the current day; text and answers are not stored or logged. Its code is in [`server/`](server).
+- Prefer nothing to leave your Mac? Pick the macOS Dictionary or Ollama in *Settings → Answer*.
 - Only a small fragment around the pointer is read — never the whole document. No screenshots. The clipboard changes only when you press Copy.
 - Password fields and excluded apps (password managers by default) are skipped.
 - No history is kept; source text, answers and keys are never logged.
@@ -137,7 +139,8 @@ ForceClickManager/
   Invocation/    Force Click and hotkey triggers, Accessibility text extraction, the single invocation handler
   Card/          the floating card, smart cards (mini browser, map, conversions), highlight
   Core/          pure logic with tests: content detection, units, rates, search URLs, prompts, localization
-  Answer/        OpenAI-compatible clients, Ollama, macOS Dictionary
+  Answer/        Force Click Cloud, OpenAI-compatible clients, Ollama, macOS Dictionary
   Settings/      preferences (UserDefaults) and keys (Keychain)
   UI/            settings, setup assistant, gesture test
+server/          Force Click Cloud: Cloudflare Worker + Workers AI (see server/README.md)
 ```

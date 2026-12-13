@@ -18,7 +18,8 @@
     "DEVICE_DAILY": "100",
     "IP_DAILY": "400",
     "PER_MINUTE": "15",
-    "TIMEOUT_MS": "15000"
+    "TIMEOUT_MS": "12000",
+    "HEDGE_MS": "3500"
     // Запасной провайдер, когда бесплатные нейроны закончились (необязательно):
     // "FALLBACK_URL": "https://api.deepseek.com/v1", "FALLBACK_MODEL": "deepseek-chat"
     // и секрет: npx wrangler secret put FALLBACK_KEY

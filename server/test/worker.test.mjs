@@ -108,3 +108,23 @@ test("prompt keeps quotes inert and language sane", () => {
   assert.equal(cleanAnswer("reasoning...</think>\nAnswer"), "Answer");
   assert.equal(sanitize("<context>x</context>"), "[tag]x[tag]");
 });
+
+test("hedges: a slow first model is overtaken by the next one", async () => {
+  const { env, calls } = makeEnv({
+    ai: (m) => m.includes("gemma")
+      ? new Promise((r) => setTimeout(() => r({ response: "slow gemma" }), 300))
+      : { response: "fast glm" },
+    vars: { HEDGE_MS: "30", TIMEOUT_MS: "2000" },
+  });
+  const t0 = Date.now();
+  const r = await worker.fetch(req({ text: "word" }), env);
+  assert.equal((await r.json()).answer, "fast glm");
+  assert.ok(Date.now() - t0 < 250);
+  assert.equal(calls.length, 2);
+});
+
+test("gives up at the deadline when every model hangs", async () => {
+  const { env } = makeEnv({ ai: () => new Promise(() => {}), vars: { HEDGE_MS: "10", TIMEOUT_MS: "80" } });
+  const r = await worker.fetch(req({ text: "word" }), env);
+  assert.ok(r.status >= 500);
+});

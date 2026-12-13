@@ -81,28 +81,54 @@ function isQuotaError(e) {
   return /neuron|4006|daily free allocation|quota|exceeded/i.test(m);
 }
 
-async function askWorkersAI(env, messages, maxTokens) {
+// Модели по очереди с «подстраховкой»: если текущая молчит дольше HEDGE_MS,
+// параллельно запускается следующая, и берётся первый готовый ответ.
+// Ошибка модели сразу запускает следующую; общий предел — TIMEOUT_MS.
+function askWorkersAI(env, messages, maxTokens) {
   const models = String(env.MODELS || "@cf/google/gemma-4-26b-a4b-it,@cf/zai-org/glm-4.7-flash,@cf/meta/llama-3.2-3b-instruct")
     .split(",").map((s) => s.trim()).filter(Boolean);
-  let quotaHit = false;
-  for (const model of models) {
-    try {
-      const result = await withTimeout(env.AI.run(model, {
-        messages,
-        max_completion_tokens: maxTokens,
-        max_tokens: maxTokens,
-        temperature: 0.3,
-        chat_template_kwargs: { enable_thinking: false },
-      }), num(env.TIMEOUT_MS, 15000));
-      const answer = extract(result);
-      if (answer) return { answer, model };
-    } catch (e) {
-      if (isQuotaError(e)) { quotaHit = true; break; }
-      // Другая ошибка модели — пробуем следующую.
-    }
-  }
-  if (quotaHit) throw new ServiceLimit("workers-ai quota");
-  return null;
+  const hedgeMs = num(env.HEDGE_MS, 3500);
+  const deadlineMs = num(env.TIMEOUT_MS, 12000);
+  return new Promise((resolve, reject) => {
+    let next = 0, running = 0, done = false, quotaHit = false;
+    const timers = [];
+    const finish = (fn, value) => {
+      if (done) return;
+      done = true;
+      timers.forEach(clearTimeout);
+      fn(value);
+    };
+    const maybeEnd = () => {
+      if (done || running > 0) return;
+      if (quotaHit) finish(reject, new ServiceLimit("workers-ai quota"));
+      else if (next >= models.length) finish(resolve, null);
+    };
+    const launch = () => {
+      if (done || quotaHit || next >= models.length) return;
+      const model = models[next++];
+      running++;
+      Promise.resolve()
+        .then(() => env.AI.run(model, {
+          messages,
+          max_completion_tokens: maxTokens,
+          max_tokens: maxTokens,
+          temperature: 0.3,
+          chat_template_kwargs: { enable_thinking: false },
+        }))
+        .then((result) => {
+          const answer = extract(result);
+          if (answer) finish(resolve, { answer, model });
+          else launch();
+        }, (e) => {
+          if (isQuotaError(e)) quotaHit = true;
+          else launch();
+        })
+        .finally(() => { running--; maybeEnd(); });
+      timers.push(setTimeout(launch, hedgeMs));
+    };
+    timers.push(setTimeout(() => finish(resolve, null), deadlineMs));
+    launch();
+  });
 }
 
 async function askFallback(env, messages, maxTokens) {
@@ -112,7 +138,7 @@ async function askFallback(env, messages, maxTokens) {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${env.FALLBACK_KEY}` },
     body: JSON.stringify({ model: env.FALLBACK_MODEL, messages, max_tokens: maxTokens, temperature: 0.3 }),
-  }), num(env.TIMEOUT_MS, 15000));
+  }), num(env.TIMEOUT_MS, 12000));
   if (!r.ok) return null;
   const answer = extract(await r.json());
   return answer ? { answer, model: env.FALLBACK_MODEL } : null;
