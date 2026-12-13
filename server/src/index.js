@@ -12,11 +12,12 @@
 
 import { buildMessages, cleanAnswer, validate } from "./prompt.js";
 import { canSummarize, limitsFor, PRICES, UNLIMITED } from "./plans.js";
-import { consumeAuthCode, createSession, deleteSession, deleteUser, findUsersByEmail, grantPro, planOf, stats, userForToken } from "./db.js";
+import { cancelSubscription, chargeDue, createCheckout, handleResult, isBillingConfigured, paymentStatus, subscriptionOf } from "./billing.js";
+import { consumeAuthCode, consumeWebLink, createSession, createWebLink, deleteSession, deleteUser, findUsersByEmail, grantPro, planOf, stats, userForToken } from "./db.js";
 import { finishAuth, isConfigured, startAuth } from "./auth.js";
 import {
   accountPage, adminMessage, adminPage, cookieToken, deletedPage, errorPage, forbiddenPage, langOf, loginDonePage,
-  notConfiguredPage, privacyPage, homePage, sessionCookie, clearCookie,
+  notConfiguredPage, privacyPage, homePage, offerPage, proMessage, proPage, setContact, sessionCookie, clearCookie,
 } from "./pages.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
@@ -252,10 +253,29 @@ export async function handleMe(request, env, now = Date.now()) {
     limits: limitsFor(id.plan),
     used: { ai: used.ai || 0, currency: used.currency || 0 },
     unlimited: UNLIMITED,
-    prices: PRICES,
+    prices: { ...PRICES, available: isBillingConfigured(env) },
+    subscription: u ? await subscriptionInfo(env, u.id) : null,
+    proPage: new URL(request.url).origin + "/pro",
     providers: { google: isConfigured(env, "google"), yandex: isConfigured(env, "yandex") },
     cabinet: new URL(request.url).origin + "/account",
   });
+}
+
+async function subscriptionInfo(env, userId) {
+  try {
+    const sub = await subscriptionOf(env.DB, userId);
+    return sub ? { plan: sub.plan, nextChargeAt: new Date(Number(sub.next_charge_at)).toISOString() } : null;
+  } catch { return null; }
+}
+
+/** Одноразовая ссылка: приложение открывает сайт уже вошедшим (страница Pro или кабинет). */
+async function handleWebLink(request, env, now) {
+  const user = await userForToken(env.DB, bearer(request), now).catch(() => null);
+  if (!user) return json(401, { error: "not_signed_in" });
+  let next = "/pro";
+  try { const b = await request.json(); if (b && b.next === "account") next = "/account"; } catch { /* по умолчанию — Pro */ }
+  const code = await createWebLink(env.DB, user.id, now);
+  return json(200, { url: `${new URL(request.url).origin}/auth/link?code=${code}&next=${next.slice(1)}` });
 }
 
 async function handleToken(request, env, now) {
@@ -293,9 +313,49 @@ async function handleAccount(request, env, now, message) {
   const plan = planOf(user, env, now);
   const used = user ? await peek(env, "u:" + user.id, now) : {};
   return accountPage(lang, {
-    user, plan, limits: limitsFor(plan), used: { ai: used.ai || 0, currency: used.currency || 0 }, prices: PRICES,
+    user, plan, limits: limitsFor(plan), used: { ai: used.ai || 0, currency: used.currency || 0 }, prices: PRICES, billing: isBillingConfigured(env),
     configured: { google: isConfigured(env, "google"), yandex: isConfigured(env, "yandex") }, message,
   });
+}
+
+async function handlePro(request, env, now, message) {
+  const lang = langOf(request);
+  const user = await webUser(request, env, now);
+  const q = new URL(request.url).searchParams;
+  if (!message && user && q.get("paid")) {
+    const st = await paymentStatus(env.DB, user.id, parseInt(q.get("paid"), 10) || 0);
+    message = proMessage(lang, st === "paid" ? "paid" : "processing");
+  }
+  if (!message && q.get("failed")) message = proMessage(lang, "failed");
+  return proPage(lang, {
+    user, plan: planOf(user, env, now), billing: isBillingConfigured(env),
+    prices: { month: PRICES.monthly, year: PRICES.yearly },
+    subscription: user ? await subscriptionOf(env.DB, user.id).catch(() => null) : null,
+    configured: { google: isConfigured(env, "google"), yandex: isConfigured(env, "yandex") }, message,
+  });
+}
+
+async function handleCheckout(request, env, now) {
+  const lang = langOf(request);
+  if (!sameOrigin(request)) return forbiddenPage(lang);
+  const user = await webUser(request, env, now);
+  if (!user) return redirect("/pro");
+  const form = await request.formData();
+  const plan = String(form.get("plan") || "");
+  if (plan !== "month" && plan !== "year") return handlePro(request, env, now, proMessage(lang, "badPlan"));
+  const already = await subscriptionOf(env.DB, user.id).catch(() => null);
+  const co = await createCheckout(env, user, plan, form.get("renew") === "1" && !already, lang, now);
+  if (!co) return handlePro(request, env, now, proMessage(lang, "soon"));
+  return redirect(co.url);
+}
+
+async function formParams(request) {
+  const url = new URL(request.url);
+  const out = Object.fromEntries(url.searchParams);
+  if (request.method === "POST") {
+    try { for (const [k, v] of (await request.formData()).entries()) out[k] = String(v); } catch { /* пустое тело */ }
+  }
+  return out;
 }
 
 async function handleAdmin(request, env, now) {
@@ -324,6 +384,7 @@ export default {
     const method = request.method;
     const now = Date.now();
     const lang = langOf(request);
+    setContact(env.SELLER_EMAIL);
 
     if (method === "GET" && path === "/") {
       // Браузеру — домашняя страница (нужна Google для экрана входа), программам — статус.
@@ -335,6 +396,35 @@ export default {
     if (method === "GET" && path === "/v1/me") return handleMe(request, env, now);
     if (method === "POST" && path === "/v1/auth/token") return handleToken(request, env, now);
     if (method === "POST" && path === "/v1/logout") return handleLogout(request, env);
+    if (method === "POST" && path === "/v1/web-link") return handleWebLink(request, env, now);
+
+    if (method === "GET" && path === "/pro") return handlePro(request, env, now);
+    if (method === "POST" && path === "/pro/checkout") return handleCheckout(request, env, now);
+    if (method === "POST" && path === "/pro/cancel") {
+      if (!sameOrigin(request)) return forbiddenPage(lang);
+      const user = await webUser(request, env, now);
+      if (user) await cancelSubscription(env.DB, user.id, now);
+      return handlePro(request, env, now, proMessage(lang, "renewOffDone"));
+    }
+    if (method === "GET" && path === "/offer") {
+      return offerPage(lang, { name: env.SELLER_NAME, inn: env.SELLER_INN, email: env.SELLER_EMAIL }, { month: PRICES.monthly, year: PRICES.yearly });
+    }
+    if (path === "/pay/result" && (method === "POST" || method === "GET")) {
+      const answer = await handleResult(env, await formParams(request), now).catch(() => null);
+      return new Response(answer || "bad sign", { status: answer ? 200 : 400, headers: { "content-type": "text/plain; charset=utf-8" } });
+    }
+    if (path === "/pay/success" && (method === "GET" || method === "POST")) {
+      const inv = parseInt((await formParams(request)).InvId, 10);
+      return redirect(Number.isFinite(inv) ? `/pro?paid=${inv}` : "/pro");
+    }
+    if (path === "/pay/fail" && (method === "GET" || method === "POST")) return redirect("/pro?failed=1");
+    if (method === "GET" && path === "/auth/link") {
+      const q = url.searchParams;
+      const userId = env.DB ? await consumeWebLink(env.DB, q.get("code"), now) : null;
+      if (!userId) return redirect(q.get("next") === "account" ? "/account" : "/pro");
+      const token = await createSession(env.DB, userId, "web", now);
+      return redirect(q.get("next") === "account" ? "/account" : "/pro", { "set-cookie": sessionCookie(token) });
+    }
 
     if (method === "GET" && path === "/privacy") return privacyPage(lang);
     if (method === "GET" && path === "/account") return handleAccount(request, env, now);
@@ -364,8 +454,13 @@ export default {
       if (r.error === "not_configured") return notConfiguredPage(lang, provider);
       if (r.error) return errorPage(lang, r.error);
       if (r.kind === "app") return loginDonePage(lang, r.code);
-      return redirect("/account", { "set-cookie": sessionCookie(r.token) });
+      return redirect(r.next || "/account", { "set-cookie": sessionCookie(r.token) });
     }
     return json(404, { error: "not_found" });
+  },
+
+  // Автопродление Pro: раз в сутки (расписание — triggers.crons в wrangler.jsonc).
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(chargeDue(env, Date.now()));
   },
 };

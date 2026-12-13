@@ -255,9 +255,17 @@ struct AccountSettingsTab: View {
                     if account.plan == .pro, let d = account.proUntil {
                         Text(LF("Pro действует до %@", Self.dateText(d))).bold()
                     }
+                    if let d = account.nextCharge {
+                        Text(LF("Автопродление включено, следующее списание — %@.", Self.dateText(d))).foregroundStyle(.secondary)
+                    }
                     Text(LF("Без лимита ответов и пересчётов, пересказ страниц по ссылке. %@ в месяц или %@ в год.", account.prices.monthly, account.prices.yearly))
                         .fixedSize(horizontal: false, vertical: true)
-                    Button(L("Оплата скоро")) {}.disabled(true)
+                    if account.paymentsAvailable {
+                        Button(account.plan == .pro ? L("Продлить Pro…") : L("Оформить Pro…")) { account.openPro() }
+                            .buttonStyle(.borderedProminent)
+                    } else {
+                        Button(L("Оплата скоро")) {}.disabled(true)
+                    }
                 }
             }
             Section {

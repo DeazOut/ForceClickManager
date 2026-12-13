@@ -15,6 +15,8 @@
   // Аккаунты: пользователи, сессии, коды входа (схема — schema.sql).
   // Ключи входа и почта владельца — секреты в панели Cloudflare:
   // GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, YANDEX_CLIENT_ID, YANDEX_CLIENT_SECRET, OWNER_EMAILS.
+  // Автопродление Pro: раз в сутки в 09:17 UTC.
+  "triggers": { "crons": ["17 9 * * *"] },
   "d1_databases": [{ "binding": "DB", "database_name": "fcm", "database_id": "0930ee05-4ab0-41b2-8d00-b7896f1871f4" }],
   "vars": {
     // Модели по порядку: если первая не ответила — пробуем следующую.
@@ -22,7 +24,9 @@
     "IP_DAILY": "400",
     "PER_MINUTE": "15",
     "TIMEOUT_MS": "12000",
-    "HEDGE_MS": "3500"
+    "HEDGE_MS": "3500",
+    // Робокасса: "test" — тестовые платежи без денег, "live" — настоящие (после проверки магазина).
+    "ROBOKASSA_MODE": "test"
     // Запасной провайдер, когда бесплатные нейроны закончились (необязательно):
     // "FALLBACK_URL": "https://api.deepseek.com/v1", "FALLBACK_MODEL": "deepseek-chat"
     // и секрет: npx wrangler secret put FALLBACK_KEY

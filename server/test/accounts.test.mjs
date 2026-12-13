@@ -243,8 +243,8 @@ test("cabinet: guest sees sign-in, user sees usage and prices, delete removes th
   const page = await (await worker.fetch(get("/account", { cookie, "accept-language": "ru" }), env)).text();
   assert.match(page, /&lt;b&gt;Ann&lt;\/b&gt;/, "name is escaped");
   assert.match(page, /Ответы нейросети<\/span><span>1 \/ 50/);
-  assert.match(page, /\$1\.5/);
-  assert.match(page, /\$12/);
+  assert.match(page, /149 ₽/);
+  assert.match(page, /1 190 ₽/);
   assert.match(page, /Оплата скоро/);
 
   const del = await worker.fetch(form("/account/delete", {}, { cookie }), env);

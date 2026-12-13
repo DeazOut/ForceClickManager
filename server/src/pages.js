@@ -106,8 +106,16 @@ export function html(lang, title, body, status = 200, extraHeaders = {}) {
   });
 }
 
+let CONTACT = "";
+
+/** Почта продавца для подвала и оферты (секрет SELLER_EMAIL). */
+export function setContact(email) {
+  CONTACT = email && /^[^\s@<>"]+@[^\s@<>"]+$/.test(email) ? email : "";
+}
+
 function footer(t, owner) {
-  return `<footer><a href="/account">${t.account}</a><a href="https://github.com/DeazOut/ForceClickManager/releases/latest">${t.download}</a><a href="/privacy">${t.privacy}</a>${owner ? `<a href="/admin">${t.admin}</a>` : ""}</footer>`;
+  const lang = t === T.ru ? "ru" : "en";
+  return `<footer><a href="/account">${t.account}</a><a href="/pro">Pro</a><a href="https://github.com/DeazOut/ForceClickManager/releases/latest">${t.download}</a><a href="/privacy">${t.privacy}</a><a href="/offer">${P[lang].offer}</a>${CONTACT ? `<a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : ""}${owner ? `<a href="/admin">${t.admin}</a>` : ""}</footer>`;
 }
 
 const limitText = (t, n) => (n >= UNLIMITED ? t.unlimited : String(n));
@@ -133,7 +141,7 @@ export function accountPage(lang, info) {
   const until = proActive ? `<p><b>${fmt(t.proUntil, new Date(Number(u.pro_until)).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US"))}</b></p>` : "";
   const pro = plan === "owner" ? "" : `<div class="card"><h2>${t.proTitle}</h2><p class="muted">${t.proPerks}</p>${until}
 <div class="prices"><div class="price"><b>${esc(info.prices.monthly)}</b>${t.perMonth}</div><div class="price"><b>${esc(info.prices.yearly)}</b>${t.perYear}</div></div>
-<button class="btn primary" disabled>${t.soon}</button></div>`;
+${info.billing ? `<a class="btn primary" href="/pro">${P[lang].buy}</a>` : `<button class="btn primary" disabled>${t.soon}</button>`}</div>`;
   return html(lang, t.account, `${msg}<h1>${esc(u.name || u.email || t.account)}</h1>
 <p class="muted">${esc(u.email || "")} · <span class="badge">${t.plan[plan]}</span></p>${usage}${pro}
 <form method="post" action="/account/logout"><button class="btn">${t.logout}</button></form>
@@ -217,4 +225,101 @@ export function clearCookie() {
 export function cookieToken(request) {
   const m = (request.headers.get("cookie") || "").match(/(?:^|;\s*)fcm_s=([A-Za-z0-9_-]{20,100})/);
   return m ? m[1] : null;
+}
+
+// MARK: - Pro и оплата
+
+const P = {
+  ru: {
+    buy: "Оформить Pro", offer: "Оферта", title: "Force Click Pro",
+    lead: "Всё, что умеет Force Click Manager, — без дневных лимитов.",
+    perks: ["Ответы нейросети без лимита", "Пересчёт валют без лимита", "«Кратко» — пересказ страницы по ссылке"],
+    month: "1 месяц", year: "12 месяцев", perYearNote: "≈ 99 ₽ в месяц",
+    renew: "Продлевать автоматически (только карты российских банков). Отключить можно в кабинете в любой момент.",
+    agree: "Нажимая «Оплатить», вы принимаете условия <a href=\"/offer\">оферты</a>.",
+    pay: "Оплатить", payNote: "Оплата в рублях через Robokassa: карты российских и зарубежных банков, СБП. Зарубежная карта спишет эквивалент в своей валюте.",
+    signIn: "Чтобы оформить Pro, войдите — Pro привязывается к аккаунту.",
+    soon: "Оплата скоро появится.", owner: "У владельца все возможности Pro уже включены.",
+    active: "Pro действует до %s. Оплата продлит срок.", renewOn: "Автопродление включено, следующее списание — %s.",
+    renewOff: "Отключить автопродление", renewOffDone: "Автопродление отключено. Pro действует до конца оплаченного срока.",
+    paid: "Оплата прошла — Pro включён. Спасибо!", processing: "Оплата обрабатывается. Обновите страницу через минуту.",
+    failed: "Оплата не прошла. Попробуйте ещё раз или другой картой.", badPlan: "Выберите тариф.",
+  },
+  en: {
+    buy: "Get Pro", offer: "Terms", title: "Force Click Pro",
+    lead: "Everything Force Click Manager can do — without daily limits.",
+    perks: ["Unlimited AI answers", "Unlimited currency conversions", "Brief — summaries of linked pages"],
+    month: "1 month", year: "12 months", perYearNote: "≈ 99 ₽ a month",
+    renew: "Renew automatically (Russian bank cards only). You can turn it off on your account page at any time.",
+    agree: "By pressing Pay you accept the <a href=\"/offer\">terms</a>.",
+    pay: "Pay", payNote: "Paid in rubles via Robokassa: Russian and international cards, SBP. An international card is charged the equivalent in its currency.",
+    signIn: "Sign in to get Pro — Pro is tied to your account.",
+    soon: "Payments are coming soon.", owner: "The owner already has every Pro feature.",
+    active: "Pro is active until %s. Paying again extends it.", renewOn: "Auto-renewal is on, next charge on %s.",
+    renewOff: "Turn off auto-renewal", renewOffDone: "Auto-renewal is off. Pro stays active until the end of the paid period.",
+    paid: "Payment received — Pro is on. Thank you!", processing: "The payment is being processed. Refresh in a minute.",
+    failed: "The payment didn't go through. Try again or use another card.", badPlan: "Choose a plan.",
+  },
+};
+
+export function proMessage(lang, key) {
+  return P[lang][key] || "";
+}
+
+/** info: { user, plan, billing, prices: {month, year}, subscription, configured: {google, yandex}, message } */
+export function proPage(lang, info) {
+  const t = T[lang];
+  const p = P[lang];
+  const fmtDate = (ms) => new Date(Number(ms)).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US");
+  const msg = info.message ? `<div class="msg">${esc(info.message)}</div>` : "";
+  const perks = `<div class="card"><h2>${p.title}</h2><p>${p.lead}</p>${p.perks.map((x) => `<div class="row"><span>✓ ${esc(x)}</span></div>`).join("")}
+<div class="prices"><div class="price"><b>${esc(info.prices.month)}</b>${p.month}</div><div class="price"><b>${esc(info.prices.year)}</b>${p.year}<br><span class="muted">${p.perYearNote}</span></div></div></div>`;
+  let action;
+  if (!info.billing) {
+    action = `<div class="card"><button class="btn primary" disabled>${p.soon}</button></div>`;
+  } else if (!info.user) {
+    const btn = (prov, title) => info.configured[prov] ? `<a class="btn${prov === "google" ? " primary" : ""}" href="/auth/${prov}?next=pro">${title}</a>` : "";
+    action = `<div class="card"><p>${p.signIn}</p>${btn("google", t.google)}${btn("yandex", t.yandex)}</div>`;
+  } else if (info.plan === "owner") {
+    action = `<div class="card"><p>${p.owner}</p></div>`;
+  } else {
+    const status = info.plan === "pro" ? `<p><b>${fmt(p.active, fmtDate(info.user.pro_until))}</b></p>` : "";
+    const sub = info.subscription
+      ? `<p class="muted">${fmt(p.renewOn, fmtDate(info.subscription.next_charge_at))}</p><form method="post" action="/pro/cancel"><button class="btn">${p.renewOff}</button></form>`
+      : "";
+    action = `<div class="card">${status}${sub}<form method="post" action="/pro/checkout">
+<label class="row"><span><input type="radio" name="plan" value="month" checked style="width:auto;margin-right:8px">${p.month} — ${esc(info.prices.month)}</span></label>
+<label class="row"><span><input type="radio" name="plan" value="year" style="width:auto;margin-right:8px">${p.year} — ${esc(info.prices.year)}</span></label>
+${info.subscription ? "" : `<label class="row"><span><input type="checkbox" name="renew" value="1" style="width:auto;margin-right:8px">${p.renew}</span></label>`}
+<p class="muted">${p.agree}</p><button class="btn primary">${p.pay}</button><p class="muted">${p.payNote}</p></form></div>`;
+  }
+  return html(lang, p.title, `${msg}<h1>${p.title}</h1>${perks}${action}${footer(t, info.plan === "owner")}`);
+}
+
+/** Публичная оферта. seller: { name, inn, email } — секреты SELLER_NAME, SELLER_INN, SELLER_EMAIL. */
+export function offerPage(lang, seller, prices) {
+  const t = T[lang];
+  const name = esc(seller.name || "—");
+  const inn = esc(seller.inn || "—");
+  const email = esc(seller.email || "—");
+  const site = "https://force-click-cloud.deazout.workers.dev";
+  const ru = `<h1>Публичная оферта</h1><p class="muted">на предоставление доступа к Force Click Pro</p><div class="card">
+<p><b>1. Стороны.</b> Исполнитель — ${name}, плательщик налога на профессиональный доход (самозанятый), ИНН ${inn}, почта ${email}. Заказчик — любое лицо, оплатившее доступ к Force Click Pro. Оплата означает полное согласие с офертой.</p>
+<p><b>2. Предмет.</b> Исполнитель предоставляет доступ к расширенным функциям сервиса Force Click Cloud для приложения Force Click Manager (${site}): ответы нейросети и пересчёт валют без дневных лимитов (в пределах разумного использования — до 500 ответов в сутки), пересказ страниц по ссылке. Доступ привязывается к аккаунту Заказчика (вход через Google или Яндекс).</p>
+<p><b>3. Стоимость и оплата.</b> ${esc(prices.month)} за 1 месяц или ${esc(prices.year)} за 12 месяцев. Оплата в рублях через Robokassa. Доступ включается сразу после подтверждения оплаты и действует оплаченный срок; повторная оплата продлевает срок. Чек формируется автоматически.</p>
+<p><b>4. Автопродление.</b> Если Заказчик при оплате отметил «Продлевать автоматически», в конце каждого оплаченного периода с той же карты списывается стоимость того же периода. Отключить автопродление можно в любой момент в личном кабинете (${site}/pro) — доступ сохранится до конца оплаченного срока. Автопродление доступно для карт российских банков.</p>
+<p><b>5. Возврат.</b> В течение 14 дней после оплаты Заказчик может запросить возврат полной суммы, написав на ${email}, если за это время не пользовался функциями Pro больше, чем бесплатный тариф. В остальных случаях возврат — за неиспользованные полные месяцы.</p>
+<p><b>6. Ответственность.</b> Сервис предоставляется «как есть». Ответы нейросети могут содержать неточности. Исполнитель не отвечает за перерывы в работе сторонних служб (Cloudflare, Google, Яндекс, Robokassa), но продлевает Pro на время перерыва дольше суток по запросу Заказчика.</p>
+<p><b>7. Данные.</b> Обработка данных — по <a href="/privacy">политике приватности</a>. Платёжные данные карты обрабатывает Robokassa, Исполнитель их не получает.</p>
+<p><b>8. Изменения и контакты.</b> Исполнитель может изменить оферту, опубликовав новую редакцию на этой странице; изменения цены не касаются уже оплаченного периода. Вопросы и претензии — на ${email}, ответ в течение 10 дней.</p>
+</div>`;
+  const en = `<h1>Terms of service</h1><p class="muted">for Force Click Pro. The legally binding version is the Russian offer (switch the browser to Russian).</p><div class="card">
+<p><b>Seller:</b> ${name}, self-employed (professional income tax payer, Russia), INN ${inn}, ${email}.</p>
+<p><b>What you get:</b> Force Click Pro for the Force Click Manager app: unlimited AI answers (fair use, up to 500 a day) and currency conversions, page summaries from links, tied to your Google or Yandex account.</p>
+<p><b>Price:</b> ${esc(prices.month)} for 1 month or ${esc(prices.year)} for 12 months, charged in rubles via Robokassa. Pro starts once the payment is confirmed; paying again extends it.</p>
+<p><b>Auto-renewal</b> (Russian bank cards only) charges the same period at the end of each paid period if you opted in. Turn it off any time at ${site}/pro; Pro stays until the end of the paid period.</p>
+<p><b>Refunds:</b> full refund within 14 days if you haven't used more than the free plan allows; otherwise for unused full months. Write to ${email}.</p>
+<p><b>Liability:</b> the service is provided as is; AI answers may be inaccurate. Card data is processed by Robokassa only. Privacy: <a href="/privacy">privacy policy</a>.</p>
+</div>`;
+  return html(lang, lang === "ru" ? "Оферта" : "Terms", (lang === "ru" ? ru : en) + footer(t, false));
 }

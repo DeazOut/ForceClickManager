@@ -64,6 +64,8 @@ export async function findUsersByEmail(db, email) {
 }
 
 export async function deleteUser(db, userId) {
+  // Платежи остаются (без личных данных) — это учёт доходов; автопродление отключается.
+  await db.prepare("DELETE FROM subscriptions WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM auth_codes WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
@@ -143,6 +145,24 @@ export async function consumeAuthCode(db, code, verifier, now = Date.now()) {
   await db.prepare("DELETE FROM auth_codes WHERE code_hash = ?").bind(hash).run();
   if (Number(row.expires_at) < now) return null;
   if ((await sha256(verifier)) !== row.challenge) return null;
+  return row.user_id;
+}
+
+/** Одноразовая ссылка входа на сайт из приложения (кнопка «Подробнее о Pro»): 2 минуты, без проверочной строки. */
+export async function createWebLink(db, userId, now = Date.now()) {
+  const code = randomToken();
+  await db.prepare("INSERT INTO auth_codes (code_hash, user_id, challenge, expires_at) VALUES (?, ?, 'web-link', ?)")
+    .bind(await sha256(code), userId, now + 2 * 60 * 1000).run();
+  return code;
+}
+
+export async function consumeWebLink(db, code, now = Date.now()) {
+  if (!code || code.length > 200) return null;
+  const hash = await sha256(code);
+  const row = await db.prepare("SELECT * FROM auth_codes WHERE code_hash = ?").bind(hash).first();
+  if (!row) return null;
+  await db.prepare("DELETE FROM auth_codes WHERE code_hash = ?").bind(hash).run();
+  if (row.challenge !== "web-link" || Number(row.expires_at) < now) return null;
   return row.user_id;
 }
 

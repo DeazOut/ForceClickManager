@@ -48,7 +48,9 @@ final class AccountTests: XCTestCase {
             "proUntil": "2027-01-13T12:00:00.000Z",
             "limits": ["ai": 500, "currency": 9999], "used": ["ai": 3, "currency": 1],
             "providers": ["google": true, "yandex": false],
-            "prices": ["monthly": "$1.5", "yearly": "$12"],
+            "prices": ["monthly": "149 ₽", "yearly": "1 190 ₽", "available": true],
+            "subscription": ["plan": "month", "nextChargeAt": "2027-01-13T00:00:00.000Z"],
+            "proPage": "https://force-click-cloud.deazout.workers.dev/pro",
             "cabinet": "https://force-click-cloud.deazout.workers.dev/account",
         ])
         XCTAssertEqual(a.plan, .pro)
@@ -57,6 +59,10 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(a.used, CloudPlan.Limits(ai: 3, currency: 1))
         XCTAssertEqual(a.providers, [.google])
         XCTAssertNotNil(a.proUntil)
+        XCTAssertTrue(a.paymentsAvailable)
+        XCTAssertNotNil(a.nextCharge)
+        XCTAssertEqual(a.prices.monthly, "149 ₽")
+        XCTAssertEqual(a.proPageURL.path, "/pro")
         a.noteAnswer(plan: .pro, remaining: 490, limit: 500)
         XCTAssertEqual(a.used.ai, 10)
         // Сервер не знает сессию — снова гость, без ошибок.

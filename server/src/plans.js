@@ -24,5 +24,10 @@ export function canSummarize(plan) {
   return plan === "pro" || plan === "owner";
 }
 
-/** Цены Pro. Оплата ещё не подключена — available: false. */
-export const PRICES = { monthly: "$1.5", yearly: "$12", available: false };
+/** Цены Pro в рублях (Робокасса принимает рубли; иностранная карта спишет эквивалент в своей валюте). */
+export const OFFERS = {
+  month: { amount: "149.00", months: 1, label: "149 ₽" },
+  year: { amount: "1190.00", months: 12, label: "1 190 ₽" },
+};
+
+export const PRICES = { monthly: OFFERS.month.label, yearly: OFFERS.year.label };

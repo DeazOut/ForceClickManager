@@ -187,7 +187,12 @@ final class CloudAccount: ObservableObject {
     @Published private(set) var limits = CloudPlan.guest.defaultLimits
     @Published private(set) var used = CloudPlan.Limits(ai: 0, currency: 0)
     @Published private(set) var providers: Set<CloudLoginProvider> = Set(CloudLoginProvider.allCases)
-    @Published private(set) var prices = (monthly: "$1.5", yearly: "$12")
+    @Published private(set) var prices = (monthly: "149 ₽", yearly: "1 190 ₽")
+    /// Оплата Pro подключена на сервере.
+    @Published private(set) var paymentsAvailable = false
+    /// Дата следующего автосписания, если автопродление включено.
+    @Published private(set) var nextCharge: Date?
+    @Published private(set) var proPageURL = URL(string: CloudAPI.base + "/pro")!
     @Published private(set) var cabinetURL = URL(string: CloudAPI.base + "/account")!
     @Published private(set) var waitingForBrowser = false
     @Published private(set) var reachable = true
@@ -284,9 +289,16 @@ final class CloudAccount: ObservableObject {
         if let pr = obj["providers"] as? [String: Bool] {
             providers = Set(CloudLoginProvider.allCases.filter { pr[$0.rawValue] == true })
         }
-        if let pr = obj["prices"] as? [String: Any], let m = pr["monthly"] as? String, let y = pr["yearly"] as? String {
-            prices = (m, y)
+        if let pr = obj["prices"] as? [String: Any] {
+            if let m = pr["monthly"] as? String, let y = pr["yearly"] as? String { prices = (m, y) }
+            paymentsAvailable = pr["available"] as? Bool ?? false
         }
+        if let sub = obj["subscription"] as? [String: Any], let s = sub["nextChargeAt"] as? String {
+            nextCharge = ISO8601DateFormatter.withFractions.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+        } else {
+            nextCharge = nil
+        }
+        if let s = obj["proPage"] as? String, let url = URL(string: s), url.scheme == "https" { proPageURL = url }
         if let s = obj["cabinet"] as? String, let url = URL(string: s), url.scheme == "https" { cabinetURL = url }
     }
 
@@ -296,8 +308,22 @@ final class CloudAccount: ObservableObject {
         if let limit { limits.ai = limit; if let remaining { used.ai = max(0, limit - remaining) } }
     }
 
-    func openCabinet() {
-        NSWorkspace.shared.open(cabinetURL)
+    func openCabinet() { openSite(next: "account", fallback: cabinetURL) }
+
+    /// Страница Force Click Pro с оплатой.
+    func openPro() { openSite(next: "pro", fallback: proPageURL) }
+
+    /// Вошедшего пользователя сайт узнаёт по одноразовой ссылке — входить второй раз в браузере не нужно.
+    private func openSite(next: String, fallback: URL) {
+        guard signedIn else { NSWorkspace.shared.open(fallback); return }
+        Task {
+            var url = fallback
+            if let r = try? await CloudAPI.send(try CloudAPI.request("/v1/web-link", method: "POST", json: ["next": next], timeout: 8)),
+               r.0 == 200, let s = r.1["url"] as? String, let u = URL(string: s), u.scheme == "https" {
+                url = u
+            }
+            NSWorkspace.shared.open(url)
+        }
     }
 }
 

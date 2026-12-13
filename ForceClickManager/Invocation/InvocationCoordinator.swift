@@ -501,7 +501,7 @@ final class InvocationCoordinator {
             CloudAccount.shared.signIn(p)
         case .openPro:
             card.close()
-            CloudAccount.shared.openCabinet()
+            CloudAccount.shared.openPro()
         }
     }
 
