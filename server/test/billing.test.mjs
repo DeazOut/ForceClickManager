@@ -178,5 +178,8 @@ test("offer page names the seller and the prices", async () => {
   assert.match(page, /Иванов Иван Иванович/);
   assert.match(page, /ИНН 770000000000/);
   assert.match(page, /149 ₽ за 1 месяц или 1 190 ₽ за 12 месяцев/);
+  assert.match(page, /Автоматическое продление/);
+  assert.match(page, /Реквизиты Исполнителя/);
+  assert.doesNotMatch(page, /Телефон:/, "phone only when set");
   assert.match(page, /mailto:help@example\.com/);
 });

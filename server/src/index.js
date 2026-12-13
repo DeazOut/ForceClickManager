@@ -407,7 +407,7 @@ export default {
       return handlePro(request, env, now, proMessage(lang, "renewOffDone"));
     }
     if (method === "GET" && path === "/offer") {
-      return offerPage(lang, { name: env.SELLER_NAME, inn: env.SELLER_INN, email: env.SELLER_EMAIL }, { month: PRICES.monthly, year: PRICES.yearly });
+      return offerPage(lang, { name: env.SELLER_NAME, inn: env.SELLER_INN, email: env.SELLER_EMAIL, phone: env.SELLER_PHONE }, { month: PRICES.monthly, year: PRICES.yearly });
     }
     if (path === "/pay/result" && (method === "POST" || method === "GET")) {
       const answer = await handleResult(env, await formParams(request), now).catch(() => null);
