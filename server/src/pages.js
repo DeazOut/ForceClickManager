@@ -244,6 +244,7 @@ const P = {
     renewOff: "Отключить автопродление", renewOffDone: "Автопродление отключено. Pro действует до конца оплаченного срока.",
     paid: "Оплата прошла — Pro включён. Спасибо!", processing: "Оплата обрабатывается. Обновите страницу через минуту.",
     failed: "Оплата не прошла. Попробуйте ещё раз или другой картой.", badPlan: "Выберите тариф.",
+    testMode: "Тестовый режим: платежи проходят без списания денег.",
   },
   en: {
     buy: "Get Pro", offer: "Terms", title: "Force Click Pro",
@@ -259,6 +260,7 @@ const P = {
     renewOff: "Turn off auto-renewal", renewOffDone: "Auto-renewal is off. Pro stays active until the end of the paid period.",
     paid: "Payment received — Pro is on. Thank you!", processing: "The payment is being processed. Refresh in a minute.",
     failed: "The payment didn't go through. Try again or use another card.", badPlan: "Choose a plan.",
+    testMode: "Test mode: payments go through without charging money.",
   },
 };
 
@@ -280,7 +282,7 @@ export function proPage(lang, info) {
   } else if (!info.user) {
     const btn = (prov, title) => info.configured[prov] ? `<a class="btn${prov === "google" ? " primary" : ""}" href="/auth/${prov}?next=pro">${title}</a>` : "";
     action = `<div class="card"><p>${p.signIn}</p>${btn("google", t.google)}${btn("yandex", t.yandex)}</div>`;
-  } else if (info.plan === "owner") {
+  } else if (info.plan === "owner" && !info.testMode) {
     action = `<div class="card"><p>${p.owner}</p></div>`;
   } else {
     const status = info.plan === "pro" ? `<p><b>${fmt(p.active, fmtDate(info.user.pro_until))}</b></p>` : "";
@@ -293,7 +295,8 @@ export function proPage(lang, info) {
 ${info.subscription ? "" : `<label class="row"><span><input type="checkbox" name="renew" value="1" style="width:auto;margin-right:8px">${p.renew}</span></label>`}
 <p class="muted">${p.agree}</p><button class="btn primary">${p.pay}</button><p class="muted">${p.payNote}</p></form></div>`;
   }
-  return html(lang, p.title, `${msg}<h1>${p.title}</h1>${perks}${action}${footer(t, info.plan === "owner")}`);
+  const test = info.billing && info.testMode ? `<div class="msg">${p.testMode}</div>` : "";
+  return html(lang, p.title, `${msg}${test}<h1>${p.title}</h1>${perks}${action}${footer(t, info.plan === "owner")}`);
 }
 
 /** Публичная оферта. seller: { name, inn, email, phone } — секреты SELLER_NAME, SELLER_INN, SELLER_EMAIL, SELLER_PHONE. */

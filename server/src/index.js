@@ -12,7 +12,7 @@
 
 import { buildMessages, cleanAnswer, validate } from "./prompt.js";
 import { canSummarize, limitsFor, PRICES, UNLIMITED } from "./plans.js";
-import { cancelSubscription, chargeDue, createCheckout, handleResult, isBillingConfigured, paymentStatus, subscriptionOf } from "./billing.js";
+import { billingMode, cancelSubscription, chargeDue, createCheckout, handleResult, isBillingConfigured, paymentStatus, subscriptionOf } from "./billing.js";
 import { consumeAuthCode, consumeWebLink, createSession, createWebLink, deleteSession, deleteUser, findUsersByEmail, grantPro, planOf, stats, userForToken } from "./db.js";
 import { finishAuth, isConfigured, startAuth } from "./auth.js";
 import {
@@ -328,7 +328,7 @@ async function handlePro(request, env, now, message) {
   }
   if (!message && q.get("failed")) message = proMessage(lang, "failed");
   return proPage(lang, {
-    user, plan: planOf(user, env, now), billing: isBillingConfigured(env),
+    user, plan: planOf(user, env, now), billing: isBillingConfigured(env), testMode: billingMode(env) === "test",
     prices: { month: PRICES.monthly, year: PRICES.yearly },
     subscription: user ? await subscriptionOf(env.DB, user.id).catch(() => null) : null,
     configured: { google: isConfigured(env, "google"), yandex: isConfigured(env, "yandex") }, message,

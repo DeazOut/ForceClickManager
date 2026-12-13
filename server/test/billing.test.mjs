@@ -183,3 +183,15 @@ test("offer page names the seller and the prices", async () => {
   assert.doesNotMatch(page, /Телефон:/, "phone only when set");
   assert.match(page, /mailto:help@example\.com/);
 });
+
+test("in test mode the owner can try the checkout; in live mode the owner just sees Pro is included", async () => {
+  const { env } = makeEnv({ vars: { ...ROBO, OWNER_EMAILS: "ann@example.com" } });
+  const { cookie } = await signedIn(env);
+  const test = await (await worker.fetch(get("/pro", { cookie, "accept-language": "ru" }), env)).text();
+  assert.match(test, /Тестовый режим/);
+  assert.match(test, /action="\/pro\/checkout"/);
+  env.ROBOKASSA_MODE = "live";
+  const live = await (await worker.fetch(get("/pro", { cookie, "accept-language": "ru" }), env)).text();
+  assert.match(live, /У владельца все возможности Pro уже включены/);
+  assert.doesNotMatch(live, /Тестовый режим/);
+});
