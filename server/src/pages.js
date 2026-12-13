@@ -326,7 +326,7 @@ export function proPage(lang, info) {
     action = `<div class="card">${status}${sub}<form method="post" action="/pro/checkout">
 <label class="row"><span><input type="radio" name="plan" value="month" checked style="width:auto;margin-right:8px">${p.month} — ${esc(info.prices.month)}</span></label>
 <label class="row"><span><input type="radio" name="plan" value="year" style="width:auto;margin-right:8px">${p.year} — ${esc(info.prices.year)}</span></label>
-${info.subscription ? "" : `<label class="row"><span><input type="checkbox" name="renew" value="1" style="width:auto;margin-right:8px">${p.renew}</span></label>`}
+${info.subscription || !info.recurring ? "" : `<label class="row"><span><input type="checkbox" name="renew" value="1" style="width:auto;margin-right:8px">${p.renew}</span></label>`}
 <p class="muted">${p.agree}</p><button class="btn primary">${p.pay}</button><p class="muted">${p.payNote}</p></form></div>`;
   }
   const test = info.billing && info.testMode ? `<div class="msg">${p.testMode}</div>` : "";

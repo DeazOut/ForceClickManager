@@ -8,7 +8,7 @@ import { makeEnv } from "./helpers.mjs";
 const NOW = Date.UTC(2026, 11, 14, 12, 0, 0);
 const ROBO = {
   ROBOKASSA_LOGIN: "fcm-shop", ROBOKASSA_TEST_PASSWORD1: "tp1", ROBOKASSA_TEST_PASSWORD2: "tp2",
-  ROBOKASSA_PASSWORD1: "p1", ROBOKASSA_PASSWORD2: "p2",
+  ROBOKASSA_PASSWORD1: "p1", ROBOKASSA_PASSWORD2: "p2", ROBOKASSA_RECURRING: "1",
   SELLER_NAME: "Иванов Иван Иванович", SELLER_INN: "770000000000", SELLER_EMAIL: "help@example.com",
   GOOGLE_CLIENT_ID: "g", GOOGLE_CLIENT_SECRET: "g",
 };
@@ -210,4 +210,14 @@ test("forms work when the browser hides the origin, cross-site forms are refused
   const body = await page.text();
   assert.match(body, /class="nav pro" href="\/pro"/);
   assert.match(body, /<footer><a href="\/privacy">/);
+});
+
+test("until Robokassa allows recurring payments there is no renewal checkbox and no Recurring flag", async () => {
+  const { env } = makeEnv({ vars: { ...ROBO, ROBOKASSA_RECURRING: "0" } });
+  const { cookie } = await signedIn(env);
+  const page = await (await worker.fetch(get("/pro", { cookie, "accept-language": "ru" }), env)).text();
+  assert.doesNotMatch(page, /name="renew"/);
+  const r = await worker.fetch(form("/pro/checkout", { plan: "month", renew: "1" }, { cookie }), env);
+  assert.equal(new URL(r.headers.get("location")).searchParams.get("Recurring"), null);
+  assert.equal(env.DB.raw.prepare("SELECT recurring FROM payments WHERE inv_id = 1").get().recurring, 0);
 });

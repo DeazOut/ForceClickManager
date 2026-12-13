@@ -26,7 +26,9 @@
     "TIMEOUT_MS": "12000",
     "HEDGE_MS": "3500",
     // Робокасса: "test" — тестовые платежи без денег, "live" — настоящие (после проверки магазина).
-    "ROBOKASSA_MODE": "test"
+    "ROBOKASSA_MODE": "test",
+    // "1" — после того как Робокасса разрешит магазину рекуррентные платежи (иначе ошибка 34).
+    "ROBOKASSA_RECURRING": "0"
     // Запасной провайдер, когда бесплатные нейроны закончились (необязательно):
     // "FALLBACK_URL": "https://api.deepseek.com/v1", "FALLBACK_MODEL": "deepseek-chat"
     // и секрет: npx wrangler secret put FALLBACK_KEY

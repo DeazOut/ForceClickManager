@@ -25,6 +25,11 @@ function passwords(env, test) {
     : [env.ROBOKASSA_PASSWORD1, env.ROBOKASSA_PASSWORD2];
 }
 
+/** Автопродление включается после того, как Робокасса разрешит магазину рекуррентные платежи (ошибка 34 до этого). */
+export function recurringEnabled(env) {
+  return env.ROBOKASSA_RECURRING === "1";
+}
+
 export function isBillingConfigured(env) {
   const [p1, p2] = passwords(env, billingMode(env) === "test");
   return Boolean(env.DB && env.ROBOKASSA_LOGIN && p1 && p2);
@@ -48,7 +53,7 @@ export async function createCheckout(env, user, plan, recurring, lang, now = Dat
   const test = billingMode(env) === "test";
   const row = await env.DB.prepare(
     "INSERT INTO payments (user_id, plan, amount, recurring, status, test, created_at) VALUES (?, ?, ?, ?, 'pending', ?, ?) RETURNING inv_id"
-  ).bind(user.id, plan, offer.amount, recurring ? 1 : 0, test ? 1 : 0, now).first();
+  ).bind(user.id, plan, offer.amount, recurring && recurringEnabled(env) ? 1 : 0, test ? 1 : 0, now).first();
   const invId = row.inv_id;
   const [p1] = passwords(env, test);
   const url = new URL(PAY_URL);
@@ -59,7 +64,7 @@ export async function createCheckout(env, user, plan, recurring, lang, now = Dat
   url.searchParams.set("SignatureValue", await signature(env, `${env.ROBOKASSA_LOGIN}:${offer.amount}:${invId}:${p1}`));
   url.searchParams.set("Culture", lang === "en" ? "en" : "ru");
   if (user.email) url.searchParams.set("Email", user.email);
-  if (recurring) url.searchParams.set("Recurring", "true");
+  if (recurring && recurringEnabled(env)) url.searchParams.set("Recurring", "true");
   if (test) url.searchParams.set("IsTest", "1");
   return { url: url.toString(), invId };
 }
