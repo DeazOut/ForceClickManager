@@ -80,7 +80,7 @@ const CSS = `
 :root{--bg:#f6f5f2;--card:#fff;--text:#1d1d1f;--muted:#6e6e73;--line:#e3e1dc;--accent:#e8a400;--accent-ink:#1d1d1f;--danger:#c0392b}
 @media (prefers-color-scheme:dark){:root{--bg:#161616;--card:#222;--text:#f2f2f2;--muted:#a1a1a6;--line:#333;--accent:#ffc83d;--accent-ink:#161616;--danger:#ff6b5b}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
-main{max-width:560px;margin:0 auto;padding:40px 16px 64px}h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 10px}
+main{max-width:560px;margin:0 auto;padding:28px 16px 48px}h1{font-size:26px;margin:0 0 6px}h2{font-size:18px;margin:0 0 10px}
 p{margin:6px 0}.muted{color:var(--muted)}.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:16px 0}
 .btn{display:block;width:100%;text-align:center;padding:12px 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-weight:600;text-decoration:none;cursor:pointer;margin:8px 0}
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}.btn[disabled]{opacity:.55;cursor:default}
@@ -88,19 +88,31 @@ p{margin:6px 0}.muted{color:var(--muted)}.card{background:var(--card);border:1px
 .badge{display:inline-block;padding:2px 10px;border-radius:99px;background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:700}
 .prices{display:flex;gap:12px;margin:12px 0}.price{flex:1;border:1px solid var(--line);border-radius:10px;padding:12px;text-align:center}.price b{font-size:22px;display:block}
 input{font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--text);width:100%;margin:4px 0 8px}
-details summary{cursor:pointer;color:var(--danger)}footer{margin-top:28px;font-size:14px}footer a{color:var(--muted);margin-right:14px}
-.msg{padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:12px 0}`;
+details summary{cursor:pointer;color:var(--danger)}
+footer{margin-top:40px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px 14px}footer a{color:var(--muted);text-decoration:none}footer a:hover{text-decoration:underline}
+.top{max-width:760px;margin:0 auto;padding:18px 16px 0;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:17px;color:var(--text);text-decoration:none}.brand img{border-radius:8px}
+.top nav{display:flex;gap:8px;flex-wrap:wrap}
+.nav{padding:9px 16px;border-radius:999px;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:600;font-size:15px;text-decoration:none;white-space:nowrap}
+.nav:hover{border-color:var(--muted)}
+.nav.pro{border:0;background:linear-gradient(135deg,#ffd54a,#ff9f0a);color:#1d1d1f;box-shadow:0 2px 10px rgba(255,159,10,.35)}
+.nav.pro:hover{filter:brightness(1.05)}
+.btn.primary{background:linear-gradient(135deg,#ffd54a,#ff9f0a);border:0;color:#1d1d1f}
+.hero{text-align:center;padding:24px 0 8px}.hero h1{font-size:34px}.hero .actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:18px}
+.hero .actions .btn{width:auto;display:inline-block;padding:13px 22px}
+p a,label a{color:inherit;text-decoration:underline}.msg{padding:10px 14px;border-radius:10px;background:var(--card);border:1px solid var(--line);margin:12px 0}`;
 
 export function html(lang, title, body, status = 200, extraHeaders = {}) {
-  const doc = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${CSS}</style></head><body><main>${body}</main></body></html>`;
+  const doc = `<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title><style>${CSS}</style></head><body>${header(lang)}<main>${body}</main></body></html>`;
   return new Response(doc, {
     status,
     headers: {
       "content-type": "text/html; charset=utf-8",
       "cache-control": "no-store",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src https://raw.githubusercontent.com; form-action 'self' https://auth.robokassa.ru; frame-ancestors 'none'; base-uri 'none'",
       "x-content-type-options": "nosniff",
-      "referrer-policy": "no-referrer",
+      // same-origin: браузер сообщает серверу источник формы (защита от поддельных форм), но не передаёт адрес чужим сайтам.
+      "referrer-policy": "same-origin",
       ...extraHeaders,
     },
   });
@@ -113,9 +125,23 @@ export function setContact(email) {
   CONTACT = email && /^[^\s@<>"]+@[^\s@<>"]+$/.test(email) ? email : "";
 }
 
+const NAV = {
+  ru: { account: "Аккаунт", download: "Скачать", pro: "Купить Pro" },
+  en: { account: "Account", download: "Download", pro: "Get Pro" },
+};
+
+const ICON = "https://raw.githubusercontent.com/DeazOut/ForceClickManager/main/docs/icon.png";
+
+function header(lang) {
+  const n = NAV[lang] || NAV.en;
+  return `<header class="top"><a class="brand" href="/"><img src="${ICON}" alt="" width="32" height="32">Force Click Manager</a>
+<nav><a class="nav" href="/account">${n.account}</a><a class="nav" href="https://github.com/DeazOut/ForceClickManager/releases/latest">${n.download}</a><a class="nav pro" href="/pro">★ ${n.pro}</a></nav></header>`;
+}
+
+/** Мелкий текст внизу: приватность, оферта и контакты обязательны для Google и Робокассы. */
 function footer(t, owner) {
   const lang = t === T.ru ? "ru" : "en";
-  return `<footer><a href="/account">${t.account}</a><a href="/pro">Pro</a><a href="https://github.com/DeazOut/ForceClickManager/releases/latest">${t.download}</a><a href="/privacy">${t.privacy}</a><a href="/offer">${P[lang].offer}</a>${CONTACT ? `<a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : ""}${owner ? `<a href="/admin">${t.admin}</a>` : ""}</footer>`;
+  return `<footer><a href="/privacy">${t.privacy}</a><a href="/offer">${P[lang].offer}</a>${CONTACT ? `<a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : ""}${owner ? `<a href="/admin">${t.admin}</a>` : ""}</footer>`;
 }
 
 const limitText = (t, n) => (n >= UNLIMITED ? t.unlimited : String(n));
@@ -173,6 +199,13 @@ export function notConfiguredPage(lang, provider) {
   return html(lang, t.errTitle, `<h1>${t.errTitle}</h1><p>${fmt(t.notConfigured, provider === "google" ? "Google" : "Яндекс")}</p><a class="btn" href="/account">${t.back}</a>`, 503);
 }
 
+/** Форма пришла не с нашего сайта или устарела. */
+export function staleFormPage(lang) {
+  const t = T[lang];
+  const text = lang === "ru" ? "Форма устарела. Обновите страницу и попробуйте ещё раз." : "This form has expired. Refresh the page and try again.";
+  return html(lang, t.errTitle, `<h1>${t.errTitle}</h1><p>${text}</p><a class="btn" href="/pro">${t.back}</a>`, 403);
+}
+
 export function forbiddenPage(lang) {
   const t = T[lang];
   return html(lang, t.admin, `<h1>${t.forbidden}</h1><a class="btn" href="/account">${t.back}</a>`, 403);
@@ -200,9 +233,10 @@ export function adminMessage(lang, key, value) {
 
 export function homePage(lang) {
   const t = T[lang];
-  return html(lang, "Force Click Manager", `<h1>Force Click Manager</h1><p>${t.tagline}</p><p class="muted">${t.homeText}</p>
-<div class="card"><a class="btn primary" href="https://github.com/DeazOut/ForceClickManager/releases/latest">${t.download}</a>
-<a class="btn" href="https://github.com/DeazOut/ForceClickManager">GitHub</a><a class="btn" href="/account">${t.account}</a></div>${footer(t, false)}`);
+  const n = NAV[lang] || NAV.en;
+  return html(lang, "Force Click Manager", `<div class="hero"><h1>Force Click Manager</h1><p>${t.tagline}</p><p class="muted">${t.homeText}</p>
+<div class="actions"><a class="btn primary" href="https://github.com/DeazOut/ForceClickManager/releases/latest">⬇ ${t.download}</a><a class="btn" href="/pro">★ ${n.pro}</a></div></div>
+<div class="card"><a class="btn" href="https://github.com/DeazOut/ForceClickManager">GitHub</a><a class="btn" href="/account">${t.account}</a></div>${footer(t, false)}`);
 }
 
 export function privacyPage(lang) {
@@ -274,7 +308,7 @@ export function proPage(lang, info) {
   const p = P[lang];
   const fmtDate = (ms) => new Date(Number(ms)).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-US");
   const msg = info.message ? `<div class="msg">${esc(info.message)}</div>` : "";
-  const perks = `<div class="card"><h2>${p.title}</h2><p>${p.lead}</p>${p.perks.map((x) => `<div class="row"><span>✓ ${esc(x)}</span></div>`).join("")}
+  const perks = `<div class="card"><p>${p.lead}</p>${p.perks.map((x) => `<div class="row"><span>✓ ${esc(x)}</span></div>`).join("")}
 <div class="prices"><div class="price"><b>${esc(info.prices.month)}</b>${p.month}</div><div class="price"><b>${esc(info.prices.year)}</b>${p.year}<br><span class="muted">${p.perYearNote}</span></div></div></div>`;
   let action;
   if (!info.billing) {

@@ -17,7 +17,7 @@ import { consumeAuthCode, consumeWebLink, createSession, createWebLink, deleteSe
 import { finishAuth, isConfigured, startAuth } from "./auth.js";
 import {
   accountPage, adminMessage, adminPage, cookieToken, deletedPage, errorPage, forbiddenPage, langOf, loginDonePage,
-  notConfiguredPage, privacyPage, homePage, offerPage, proMessage, proPage, setContact, sessionCookie, clearCookie,
+  notConfiguredPage, privacyPage, homePage, staleFormPage, offerPage, proMessage, proPage, setContact, sessionCookie, clearCookie,
 } from "./pages.js";
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" };
@@ -294,9 +294,12 @@ async function handleLogout(request, env) {
 
 // MARK: - Сайт
 
+/** Защита от поддельных форм: форма должна прийти с нашего же сайта. */
 function sameOrigin(request) {
   const origin = request.headers.get("origin");
-  return !origin || origin === new URL(request.url).origin;
+  if (origin && origin !== "null") return origin === new URL(request.url).origin;
+  const site = request.headers.get("sec-fetch-site");
+  return !site || site === "same-origin" || site === "none";
 }
 
 function redirect(location, headers = {}) {
@@ -337,7 +340,7 @@ async function handlePro(request, env, now, message) {
 
 async function handleCheckout(request, env, now) {
   const lang = langOf(request);
-  if (!sameOrigin(request)) return forbiddenPage(lang);
+  if (!sameOrigin(request)) return staleFormPage(lang);
   const user = await webUser(request, env, now);
   if (!user) return redirect("/pro");
   const form = await request.formData();
@@ -364,7 +367,7 @@ async function handleAdmin(request, env, now) {
   if (planOf(user, env, now) !== "owner") return forbiddenPage(lang);
   let message = null;
   if (request.method === "POST") {
-    if (!sameOrigin(request)) return forbiddenPage(lang);
+    if (!sameOrigin(request)) return staleFormPage(lang);
     const form = await request.formData();
     const email = String(form.get("email") || "").trim();
     const months = Math.max(0, Math.min(120, parseInt(form.get("months"), 10) || 0));
@@ -401,7 +404,7 @@ export default {
     if (method === "GET" && path === "/pro") return handlePro(request, env, now);
     if (method === "POST" && path === "/pro/checkout") return handleCheckout(request, env, now);
     if (method === "POST" && path === "/pro/cancel") {
-      if (!sameOrigin(request)) return forbiddenPage(lang);
+      if (!sameOrigin(request)) return staleFormPage(lang);
       const user = await webUser(request, env, now);
       if (user) await cancelSubscription(env.DB, user.id, now);
       return handlePro(request, env, now, proMessage(lang, "renewOffDone"));
@@ -429,12 +432,12 @@ export default {
     if (method === "GET" && path === "/privacy") return privacyPage(lang);
     if (method === "GET" && path === "/account") return handleAccount(request, env, now);
     if (method === "POST" && path === "/account/logout") {
-      if (!sameOrigin(request)) return forbiddenPage(lang);
+      if (!sameOrigin(request)) return staleFormPage(lang);
       await deleteSession(env.DB, cookieToken(request));
       return redirect("/account", { "set-cookie": clearCookie() });
     }
     if (method === "POST" && path === "/account/delete") {
-      if (!sameOrigin(request)) return forbiddenPage(lang);
+      if (!sameOrigin(request)) return staleFormPage(lang);
       const user = await webUser(request, env, now);
       if (user) await deleteUser(env.DB, user.id);
       return deletedPage(lang);

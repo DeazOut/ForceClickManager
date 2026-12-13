@@ -195,3 +195,19 @@ test("in test mode the owner can try the checkout; in live mode the owner just s
   assert.match(live, /У владельца все возможности Pro уже включены/);
   assert.doesNotMatch(live, /Тестовый режим/);
 });
+
+test("forms work when the browser hides the origin, cross-site forms are refused", async () => {
+  const { env } = makeEnv({ vars: ROBO });
+  const { cookie } = await signedIn(env);
+  const hidden = await worker.fetch(form("/pro/checkout", { plan: "month" }, { cookie, origin: "null", "sec-fetch-site": "same-origin" }), env);
+  assert.equal(hidden.status, 303);
+  assert.match(hidden.headers.get("location"), /^https:\/\/auth\.robokassa\.ru\//);
+  const cross = await worker.fetch(form("/pro/checkout", { plan: "month" }, { cookie, origin: "null", "sec-fetch-site": "cross-site" }), env);
+  assert.equal(cross.status, 403);
+  assert.match(await cross.text(), /expired|устарела/);
+  const page = await worker.fetch(get("/pro"), env);
+  assert.equal(page.headers.get("referrer-policy"), "same-origin");
+  const body = await page.text();
+  assert.match(body, /class="nav pro" href="\/pro"/);
+  assert.match(body, /<footer><a href="\/privacy">/);
+});
