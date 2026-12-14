@@ -20,8 +20,7 @@ fi
 
 APP="/Applications/Force Click Manager.app"
 pkill -x "Force Click Manager" || true
-pkill -x ChtoEto || true                      # старое название
-rm -rf "$APP" /Applications/ChtoEto.app
+rm -rf "$APP"
 ditto "build/Build/Products/Release/Force Click Manager.app" "$APP"
 codesign --force --deep --sign "$ID" --keychain "$KC" "$APP"
 open "$APP"

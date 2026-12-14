@@ -9,5 +9,3 @@ install.log
 tools/
 dist/
 dmg.log
-server/node_modules/
-server/.wrangler/

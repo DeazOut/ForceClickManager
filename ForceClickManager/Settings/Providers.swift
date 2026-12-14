@@ -153,7 +153,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var extraHeaders: [String: String] {
         switch self {
-        case .openrouter: return ["X-Title": "Chto Eto macOS"]
+        case .openrouter: return ["X-Title": "Force Click Manager"]
         default: return [:]
         }
     }
