@@ -104,8 +104,34 @@ enum CloudAPI {
         return req
     }
 
+    /// В России Cloudflare (а с ним и наш сервер) часто недоступен без VPN — подсказываем это русскоязычным и пользователям из РФ.
+    static var showsRussiaVPNHint: Bool {
+        Locale.current.region?.identifier == "RU" || Loc.code == "ru"
+    }
+
+    static var unreachableText: String {
+        showsRussiaVPNHint
+            ? L("Не удалось связаться с Force Click Cloud. В России сервер может быть недоступен без VPN — включите VPN или выберите другой источник в «Настройки → Ответ».")
+            : L("Не удалось связаться с Force Click Cloud. Проверьте интернет или попробуйте позже.")
+    }
+
+    /// Запрос к серверу: обрыв, таймаут или сбой TLS — «сервер недоступен» (а не «нет интернета»), отсутствие сети — offline.
+    static func transport(_ req: URLRequest, timeout: TimeInterval) async throws -> (Data, HTTPURLResponse) {
+        do {
+            let (data, resp) = try await HTTP.session(timeout: timeout).data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw AnswerError.cloudUnreachable }
+            return (data, http)
+        } catch let e as URLError {
+            switch e.code {
+            case .cancelled: throw CancellationError()
+            case .notConnectedToInternet, .dataNotAllowed: throw AnswerError.offline
+            default: throw AnswerError.cloudUnreachable
+            }
+        }
+    }
+
     static func send(_ req: URLRequest) async throws -> (Int, [String: Any]) {
-        let (data, http) = try await HTTP.send(req, session: HTTP.session(timeout: req.timeoutInterval))
+        let (data, http) = try await transport(req, timeout: req.timeoutInterval)
         let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         return (http.statusCode, obj)
     }

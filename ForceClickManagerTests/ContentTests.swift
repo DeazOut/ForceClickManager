@@ -156,6 +156,22 @@ final class ContentClassifierTests: XCTestCase {
         XCTAssertEqual(detect("улица", in: "Эта улица очень тихая"), Detection(content: .plain, range: nil))
     }
 
+    func testTransliteratedRussianAddress() {
+        let ctx = "Bol'shaya Pirogovskaya Ulitsa, 27стр1, Moscow, 119435"
+        for word in ["Bol'shaya", "Pirogovskaya", "Ulitsa", "27стр1", "Moscow", "119435"] {
+            let d = detect(word, in: ctx)
+            XCTAssertEqual(d.content, .address(ctx), word)
+            XCTAssertEqual(sub(ctx, d.range), ctx, word)
+        }
+        XCTAssertEqual(detect("Tverskaya", in: "Office: ulitsa Tverskaya, 7, Moskva").content, .address("ulitsa Tverskaya, 7, Moskva"))
+        XCTAssertEqual(detect("Leninskiy", in: "Leninskiy Prospekt, 32A k2").content, .address("Leninskiy Prospekt, 32A k2"))
+        XCTAssertEqual(detect("Sivtsev", in: "per. Sivtsev Vrazhek, 5 str. 1").content, .address("per. Sivtsev Vrazhek, 5 str. 1"))
+        // Кириллица с городом и индексом — подсвечиваем целиком.
+        XCTAssertEqual(detect("Тверская", in: "ул. Тверская, 7, Москва, 125009").content, .address("ул. Тверская, 7, Москва, 125009"))
+        // Без номера дома — не адрес.
+        XCTAssertEqual(detect("Ulitsa", in: "Pirogovskaya Ulitsa is a quiet street").content, .plain)
+    }
+
     func testPressureSpeedAndMoreUnits() {
         let ctx = "3,6 бар — это давление 360 кПа (или 0,36 МПа)."
         XCTAssertEqual(detect("360", in: ctx).content, .measurement(value: 360, unit: "kPa", text: "360 кПа"))

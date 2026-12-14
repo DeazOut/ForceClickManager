@@ -110,6 +110,61 @@ final class AppSettings: ObservableObject {
         mapPreview = d.object(forKey: K.mapPreview) as? Bool ?? true
         currencyOnline = d.object(forKey: K.currencyOnline) as? Bool ?? true
     }
+
+    // MARK: - Провайдер
+
+    func model(for p: ProviderID) -> String {
+        let m = models[p.rawValue]?.trimmingCharacters(in: .whitespaces) ?? ""
+        return m.isEmpty ? p.defaultModel : m
+    }
+
+    func setModel(_ m: String, for p: ProviderID) { models[p.rawValue] = m }
+
+    func baseURL(for p: ProviderID) -> String {
+        let u = baseURLs[p.rawValue]?.trimmingCharacters(in: .whitespaces) ?? ""
+        return u.isEmpty ? p.defaultBaseURL : u
+    }
+
+    func setBaseURL(_ u: String, for p: ProviderID) { baseURLs[p.rawValue] = u }
+
+    /// Force Click Cloud — собственный сервер приложения; куда уходит текст, показано в мастере и настройках.
+    func hasConsent(_ p: ProviderID) -> Bool { p == .cloud || !p.isCloud || cloudConsent.contains(p.rawValue) }
+
+    func grantConsent(_ p: ProviderID) {
+        if !cloudConsent.contains(p.rawValue) { cloudConsent.append(p.rawValue) }
+    }
+
+    var destinationDescription: String {
+        switch resultMode {
+        case .google: return L("Текст отправляется в Google (откроется страница поиска в браузере).")
+        case .card: return provider.destination(baseURL: baseURL(for: provider))
+        }
+    }
+
+    // MARK: - Автозапуск
+
+    var launchAtLogin: Bool {
+        get { SMAppService.mainApp.status == .enabled }
+        set {
+            objectWillChange.send()
+            do {
+                if newValue { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+            } catch {
+                Log.app.error("Автозапуск: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
+
+    // MARK: - Кодирование
+
+    private func save<T: Encodable>(_ value: T?, _ key: String) {
+        if let value, let data = try? JSONEncoder().encode(value) { d.set(data, forKey: key) } else { d.removeObject(forKey: key) }
+    }
+
+    private static func load<T: Decodable>(_ type: T.Type, _ key: String, from d: UserDefaults) -> T? {
+        guard let data = d.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
 }
 
 /// API-ключи хранятся только в Keychain.

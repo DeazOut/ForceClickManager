@@ -127,16 +127,24 @@ enum ContentClassifier {
     }
 
     private static let streetTypes = "(?i:улица|ул\\.|проспект|просп\\.|пр-т|переулок|пер\\.|шоссе|бульвар|б-р|набережная|наб\\.|площадь|пл\\.|проезд|тупик|аллея|линия)"
-    /// Номер дома: «27», «32А», «16/14с7», «д. 5 к2», «12, стр. 3», «8 корп. 1».
-    private static let house = "(?:,\\s?|\\s)(?:(?i:д\\.|дом)\\s?)?\\d{1,4}(?:/\\d{1,4})?(?:[а-яА-Я](?![\\p{L}\\d]))?(?:(?:,\\s?|\\s)?(?:к\\d+|с\\d+|(?i:корп\\.?|корпус|стр\\.?|строение)\\s?\\d+))*(?![\\p{L}\\d])"
+    /// Те же типы улиц в транслите: «Bol'shaya Pirogovskaya Ulitsa», «Leninskiy Prospekt», «per. Sivtsev Vrazhek».
+    private static let latinStreetTypes = "(?i:ulitsa|ulica|ul\\.|prospekt|prosp\\.|pr-t|pereulok|per\\.|shosse|bul'?var|bul’var|b-r|naberezhnaya|nab\\.|ploshchad['’]?|pl\\.|proezd|tupik|alleya|liniya)"
+    /// Номер дома: «27», «32А», «16/14с7», «д. 5 к2», «12, стр. 3», «8 корп. 1», «27стр1», «27 str. 1», «5 k2», «10 bld 2».
+    private static let house = "(?:,\\s?|\\s)(?:(?i:д\\.|дом|d\\.|dom)\\s?)?\\d{1,4}(?:/\\d{1,4})?(?:[а-яА-ЯA-Za-z](?![\\p{L}\\d]))?(?:(?:,\\s?|\\s)?(?:к\\d+|с\\d+|k\\d+|s\\d+|(?i:корп\\.?|корпус|стр\\.?|строение|korp\\.?|korpus|str\\.?|stroenie|bld\\.?|building)\\s?\\d+))*(?![\\p{L}\\d])"
+    /// Необязательный хвост: «, Москва», «, Moscow», «, 119435».
+    private static let addressTail = "(?:,\\s?(?:г\\.\\s?[А-ЯЁ][а-яё-]+|Москва|Санкт-Петербург|Moscow|Moskva|Saint[ -]Petersburg|St\\.?\\s?Petersburg|Sankt-Peterburg))?(?:,\\s?\\d{6}(?!\\d))?"
 
     static func russianAddressRanges(in ctx: String) -> [NSRange] {
         let full = NSRange(location: 0, length: (ctx as NSString).length)
         let cityPrefix = "(?:(?:г\\.\\s?|город\\s)?[А-ЯЁ][а-яё-]+,\\s?)?"
-        let typeFirst = "(?<![\\p{L}])\(cityPrefix)\(streetTypes)\\s[А-ЯЁ0-9][\\p{L}\\d-]*(?:\\s[А-ЯЁ][\\p{L}-]*){0,2}\(house)"
-        let nameFirst = "(?<![\\p{L}\\d-])(?:[А-ЯЁ0-9][\\p{L}\\d-]*\\s){1,3}\(streetTypes)\(house)"
+        let typeFirst = "(?<![\\p{L}])\(cityPrefix)\(streetTypes)\\s[А-ЯЁ0-9][\\p{L}\\d-]*(?:\\s[А-ЯЁ][\\p{L}-]*){0,2}\(house)\(addressTail)"
+        let nameFirst = "(?<![\\p{L}\\d-])(?:[А-ЯЁ0-9][\\p{L}\\d-]*\\s){1,3}\(streetTypes)\(house)\(addressTail)"
+        // Транслит: «Bol'shaya Pirogovskaya Ulitsa, 27стр1, Moscow, 119435», «ulitsa Tverskaya, 7».
+        let latinWord = "[A-Z0-9][\\p{L}\\d'’-]*"
+        let latinTypeFirst = "(?<![\\p{L}])\(latinStreetTypes)\\s\(latinWord)(?:\\s[A-Z][\\p{L}'’-]*){0,2}\(house)\(addressTail)"
+        let latinNameFirst = "(?<![\\p{L}\\d'’-])(?:\(latinWord)\\s){1,3}\(latinStreetTypes)\(house)\(addressTail)"
         var out: [NSRange] = []
-        for p in [typeFirst, nameFirst] {
+        for p in [typeFirst, nameFirst, latinTypeFirst, latinNameFirst] {
             let re = try! NSRegularExpression(pattern: p)
             out += re.matches(in: ctx, range: full).map(\.range)
         }

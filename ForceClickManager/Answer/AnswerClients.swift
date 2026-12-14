@@ -27,6 +27,7 @@ enum AnswerError: LocalizedError, Equatable {
     case cloudProRequired
     case cloudTooFast
     case cloudServiceLimit
+    case cloudUnreachable
 
     var errorDescription: String? {
         switch self {
@@ -62,6 +63,8 @@ enum AnswerError: LocalizedError, Equatable {
             return CloudUpsell.answers(limit: n, plan: plan)
         case .cloudProRequired:
             return CloudUpsell.summary
+        case .cloudUnreachable:
+            return CloudAPI.unreachableText
         case .cloudTooFast:
             return L("Слишком много запросов подряд. Подождите минуту.")
         case .cloudServiceLimit:
@@ -132,7 +135,7 @@ struct CloudClient: AnswerProvider {
             "language": language,
         ]
         let req = try CloudAPI.request("/v1/answer", method: "POST", json: body, timeout: timeout)
-        let (data, http) = try await HTTP.send(req, session: HTTP.session(timeout: timeout))
+        let (data, http) = try await CloudAPI.transport(req, timeout: timeout)
         let obj = (try? JSONSerialization.jsonObject(with: data) as? [String: Any]) ?? [:]
         let plan = CloudAPI.plan(obj)
         switch http.statusCode {

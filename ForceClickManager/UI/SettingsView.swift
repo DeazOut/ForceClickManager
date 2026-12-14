@@ -241,7 +241,11 @@ struct AccountSettingsTab: View {
                     }
                 }
                 if let e = account.errorText { StatusRow(ok: false, text: e) }
-                if !account.reachable { StatusRow(ok: false, text: L("Сервер аккаунтов недоступен.")) }
+                if !account.reachable {
+                    StatusRow(ok: false, text: CloudAPI.showsRussiaVPNHint
+                        ? L("Сервер аккаунтов недоступен. В России он может открываться только через VPN.")
+                        : L("Сервер аккаунтов недоступен."))
+                }
             }
             Section(L("Сегодня")) {
                 LabeledContent(L("Ответы нейросети"), value: "\(account.used.ai) / \(CloudPlan.limitText(account.limits.ai))")
@@ -276,6 +280,10 @@ struct AccountSettingsTab: View {
                     if account.signedIn {
                         Button(L("Выйти")) { Task { await account.signOut() } }
                     }
+                }
+                if CloudAPI.showsRussiaVPNHint {
+                    Text(L("В России сайт Force Click Cloud (вход, личный кабинет и оплата) открывается только через VPN."))
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

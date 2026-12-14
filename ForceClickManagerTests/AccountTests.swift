@@ -40,6 +40,13 @@ final class AccountTests: XCTestCase {
         XCTAssertEqual(CloudUpsell.answers(limit: 35, plan: .guest), "You've used today's 35 answers. Sign in to get 50 a day.")
     }
 
+    func testCloudUnreachableExplainsVPNForRussianUsers() {
+        Loc.override = "ru"
+        XCTAssertTrue(CloudAPI.showsRussiaVPNHint)
+        XCTAssertTrue(AnswerError.cloudUnreachable.errorDescription!.contains("VPN"))
+        XCTAssertTrue(AnswerError.cloudUnreachable.canRetry)
+    }
+
     @MainActor
     func testApplyMeParsesPlanLimitsAndUsage() {
         let a = CloudAccount.shared

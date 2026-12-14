@@ -122,6 +122,8 @@ Pro will cost $1.5 a month or $12 a year; payments are coming soon. Your own ans
 
 ## FAQ
 
+**Force Click Cloud doesn't answer in Russia.** The server runs on Cloudflare, which is often blocked in Russia. Turn on a VPN, or pick another answer source in *Settings → Answer* (the macOS Dictionary or Ollama work offline). The same applies to sign-in, the account page and payments.
+
 **Nothing happens when I Force Click.** Open *Settings → Trigger → Test the gesture*. If the pressure counter doesn’t grow, macOS doesn’t share the gesture on your Mac — use the keyboard shortcut or BetterTouchTool.
 
 **“No text found”.** Some apps (games, images, some PDFs, terminals) don’t expose their text. Select the text first and Force Click the selection.
