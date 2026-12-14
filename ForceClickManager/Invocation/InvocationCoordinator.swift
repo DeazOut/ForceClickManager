@@ -449,7 +449,7 @@ final class InvocationCoordinator {
     /// Лимит Force Click Cloud: гостю — войти, с аккаунтом — Pro.
     static func upsell(for error: Error) -> Upsell? {
         switch error as? AnswerError {
-        case .cloudDailyLimit(_, let plan)?: return plan == .guest ? .signIn : plan == .free ? .pro : Upsell.none
+        case .cloudDailyLimit(_, let plan)?: return plan == .guest ? .signIn : Upsell.none
         case .cloudProRequired?: return .pro
         default: return nil
         }

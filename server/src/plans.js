@@ -6,10 +6,13 @@ export const PLANS = ["guest", "free", "pro", "owner"];
 /** Лимит, начиная с которого показываем «без лимита». */
 export const UNLIMITED = 9999;
 
+/** «Без лимита» для вошедших — при разумном использовании: защитный предел ответов в сутки (бесплатный объём Workers AI общий на всех). */
+export const FAIR_USE = 500;
+
 const LIMITS = {
-  guest: { ai: 35, currency: 5 },
-  free: { ai: 50, currency: 15 },
-  pro: { ai: 500, currency: UNLIMITED },
+  guest: { ai: 100, currency: UNLIMITED },
+  free: { ai: FAIR_USE, currency: UNLIMITED },
+  pro: { ai: FAIR_USE, currency: UNLIMITED },
   owner: { ai: UNLIMITED, currency: UNLIMITED },
 };
 

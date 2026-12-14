@@ -117,7 +117,7 @@ enum ProviderID: String, CaseIterable, Identifiable, Codable {
 
     var costNote: String {
         switch self {
-        case .cloud: return LF("Бесплатно и сразу — без ключей и установки. Ответы даёт сервер Force Click Manager: %@ в день без входа, %@ — с аккаунтом, без лимита — в Pro.", CloudPlan.guest.defaultLimits.ai, CloudPlan.free.defaultLimits.ai)
+        case .cloud: return LF("Бесплатно и сразу — без ключей и установки. Ответы даёт сервер Force Click Manager: %@ в день без входа, без лимита — с аккаунтом.", CloudPlan.guest.defaultLimits.ai)
         case .dictionary: return L("Бесплатно, без интернета. Работает для отдельных слов и использует словари, включённые в приложении «Словарь».")
         case .zai: return L("Бесплатная модель китайской компании Zhipu AI. Нужен бесплатный ключ с сайта z.ai. Ограничение — один запрос одновременно.")
         case .openrouter: return L("Бесплатные модели через OpenRouter (около 50 запросов в день на бесплатном аккаунте). Нужен бесплатный ключ.")

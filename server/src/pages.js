@@ -1,11 +1,11 @@
 // HTML-страницы: кабинет, админка, приватность, итог входа. Русский или английский — по языку браузера.
 
-import { UNLIMITED } from "./plans.js";
+import { FAIR_USE } from "./plans.js";
 
 const T = {
   ru: {
     account: "Аккаунт", signInTitle: "Войдите в Force Click Manager",
-    signInText: "С аккаунтом — 50 ответов нейросети и 15 пересчётов валют в день вместо 35 и 5. Pro снимает ограничения.",
+    signInText: "Без входа — 100 ответов нейросети в день, с аккаунтом — без лимита. Пересчёт валют всегда без лимита. Pro добавляет «Кратко» — пересказ страниц по ссылке.",
     google: "Войти через Google", yandex: "Войти через Яндекс", notConfigured: "Вход через %s пока не настроен.",
     plan: { guest: "Гость", free: "Бесплатный", pro: "Pro", owner: "Владелец" },
     today: "Сегодня", answers: "Ответы нейросети", currency: "Пересчёт валют", summary: "Пересказ страниц",
@@ -35,7 +35,7 @@ const T = {
   },
   en: {
     account: "Account", signInTitle: "Sign in to Force Click Manager",
-    signInText: "With an account you get 50 AI answers and 15 currency conversions a day instead of 35 and 5. Pro removes the limits.",
+    signInText: "Without an account you get 100 AI answers a day, with an account — unlimited. Currency conversions are always unlimited. Pro adds Summary — summaries of linked pages.",
     google: "Sign in with Google", yandex: "Sign in with Yandex", notConfigured: "Sign-in with %s is not set up yet.",
     plan: { guest: "Guest", free: "Free", pro: "Pro", owner: "Owner" },
     today: "Today", answers: "AI answers", currency: "Currency conversions", summary: "Page summaries",
@@ -144,7 +144,7 @@ function footer(t, owner) {
   return `<footer><a href="/privacy">${t.privacy}</a><a href="/offer">${P[lang].offer}</a>${CONTACT ? `<a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>` : ""}${owner ? `<a href="/admin">${t.admin}</a>` : ""}</footer>`;
 }
 
-const limitText = (t, n) => (n >= UNLIMITED ? t.unlimited : String(n));
+const limitText = (t, n) => (n >= FAIR_USE ? t.unlimited : String(n));
 
 /** Кабинет. info: { user, plan, limits, used, prices, configured: {google, yandex}, message } */
 export function accountPage(lang, info) {
@@ -266,8 +266,8 @@ export function cookieToken(request) {
 const P = {
   ru: {
     buy: "Оформить Pro", offer: "Оферта", title: "Force Click Pro",
-    lead: "Всё, что умеет Force Click Manager, — без дневных лимитов.",
-    perks: ["Ответы нейросети без лимита", "Пересчёт валют без лимита", "«Кратко» — пересказ страницы по ссылке"],
+    lead: "Force Click Manager бесплатен. Pro добавляет функции для тех, кто читает много, и помогает развитию приложения.",
+    perks: ["«Кратко» — пересказ страницы по ссылке в 3–4 предложениях", "Всё из бесплатного аккаунта: ответы нейросети и пересчёт валют без лимита", "Новые функции Pro — по мере появления"],
     month: "1 месяц", year: "12 месяцев", perYearNote: "≈ 99 ₽ в месяц",
     renew: "Продлевать автоматически (только карты российских банков). Отключить можно в кабинете в любой момент.",
     agree: "Нажимая «Оплатить», вы принимаете условия <a href=\"/offer\">оферты</a>.",
@@ -282,8 +282,8 @@ const P = {
   },
   en: {
     buy: "Get Pro", offer: "Terms", title: "Force Click Pro",
-    lead: "Everything Force Click Manager can do — without daily limits.",
-    perks: ["Unlimited AI answers", "Unlimited currency conversions", "Brief — summaries of linked pages"],
+    lead: "Force Click Manager is free. Pro adds features for heavy readers and supports the app.",
+    perks: ["Summary — a 3–4 sentence summary of a linked page", "Everything in the free account: unlimited AI answers and currency conversions", "New Pro features as they arrive"],
     month: "1 month", year: "12 months", perYearNote: "≈ 99 ₽ a month",
     renew: "Renew automatically (Russian bank cards only). You can turn it off on your account page at any time.",
     agree: "By pressing Pay you accept the <a href=\"/offer\">terms</a>.",
@@ -349,7 +349,7 @@ ${s(1, "Общие положения", [
   `Термины: Сайт — ${site}; Приложение — программа Force Click Manager для macOS; Аккаунт — учётная запись Заказчика на Сайте, созданная входом через Google или Яндекс; Заказчик — лицо, оплатившее Услугу; Услуга — описана в разделе 2.`,
 ])}
 ${s(2, "Предмет Договора", [
-  "Исполнитель предоставляет Заказчику на оплаченный срок доступ к расширенным функциям сервиса Force Click Cloud для Приложения (Force Click Pro): ответы нейросети и пересчёт валют без дневных лимитов (при разумном использовании — до 500 ответов в сутки), пересказ страниц по ссылке. Доступ привязывается к Аккаунту Заказчика.",
+  "Исполнитель предоставляет Заказчику на оплаченный срок доступ к расширенным функциям сервиса Force Click Cloud для Приложения (Force Click Pro): пересказ страниц по ссылке («Кратко») и функции Pro, которые Исполнитель добавляет в дальнейшем; а также ответы нейросети и пересчёт валют без дневных лимитов (при разумном использовании — до 500 ответов в сутки). Доступ привязывается к Аккаунту Заказчика.",
   `Состав функций и цены публикуются на странице ${site}/pro. Услуга оказывается дистанционно через интернет.`,
   "Исполнитель вправе привлекать третьих лиц (хостинг, платёжный сервис, провайдеры входа) и отвечает за их действия перед Заказчиком как за свои.",
 ])}
@@ -391,7 +391,7 @@ ${s(9, "Срок действия и разрешение споров", [
 </div>`;
   const en = `<h1>Terms of service</h1><p class="muted">for Force Click Pro. The legally binding version is the Russian offer (switch the browser to Russian).</p><div class="card">
 <p><b>Seller:</b> ${name}, self-employed (professional income tax payer, Russia), INN ${inn}, ${email}.</p>
-<p><b>What you get:</b> Force Click Pro for the Force Click Manager app: unlimited AI answers (fair use, up to 500 a day) and currency conversions, page summaries from links, tied to your Google or Yandex account.</p>
+<p><b>What you get:</b> Force Click Pro for the Force Click Manager app: page summaries from links (Summary) and future Pro features, plus unlimited AI answers (fair use, up to 500 a day) and currency conversions, tied to your Google or Yandex account.</p>
 <p><b>Price:</b> ${esc(prices.month)} for 1 month or ${esc(prices.year)} for 12 months, charged in rubles via Robokassa. Pro starts once the payment is confirmed; paying again extends it.</p>
 <p><b>Auto-renewal</b> (Russian bank cards only) charges the same period at the end of each paid period if you opted in. Turn it off any time at ${site}/pro; Pro stays until the end of the paid period.</p>
 <p><b>Refunds:</b> full refund within 14 days if you haven't used more than the free plan allows; otherwise for unused full months. Write to ${email}.</p>

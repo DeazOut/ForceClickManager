@@ -65,8 +65,8 @@ async function exchange(env, code, verifier = VERIFIER) {
 }
 
 test("limits per plan", () => {
-  assert.deepEqual(limitsFor("guest"), { ai: 35, currency: 5 });
-  assert.deepEqual(limitsFor("free"), { ai: 50, currency: 15 });
+  assert.deepEqual(limitsFor("guest"), { ai: 100, currency: 9999 });
+  assert.deepEqual(limitsFor("free"), { ai: 500, currency: 9999 });
   assert.deepEqual(limitsFor("pro"), { ai: 500, currency: 9999 });
   assert.deepEqual(limitsFor("owner"), { ai: 9999, currency: 9999 });
   assert.equal(canSummarize("free"), false);
@@ -133,7 +133,7 @@ test("app sign-in with Google: code → token → /v1/me shows a free account", 
     assert.equal(me.plan, "free");
     assert.equal(me.signedIn, true);
     assert.equal(me.email, "ann@gmail.com");
-    assert.deepEqual(me.limits, { ai: 50, currency: 15 });
+    assert.deepEqual(me.limits, { ai: 500, currency: 9999 });
 
     // Выход — снова гость.
     await worker.fetch(req({}, { authorization: `Bearer ${token}` }, "/v1/logout"), env);
@@ -176,21 +176,19 @@ test("sign-in is unavailable until the keys are set", async () => {
   assert.match(await (await worker.fetch(get("/account"), env)).text(), /not set up yet/);
 });
 
-test("guests: currency 5 a day, then 429; signed-in users get 15", async () => {
+test("currency conversions are unlimited for everyone; unknown features are rejected", async () => {
   const { env } = makeEnv({ vars: OAUTH });
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 30; i++) {
     const r = await worker.fetch(req({ feature: "currency" }, {}, "/v1/use"), env);
     assert.equal(r.status, 200);
-    assert.equal((await r.json()).remaining, 4 - i);
   }
-  const over = await worker.fetch(req({ feature: "currency" }, {}, "/v1/use"), env);
-  assert.equal(over.status, 429);
-  assert.deepEqual(await over.json(), { error: "daily_limit", limit: 5, plan: "guest" });
-
+  const guest = await (await worker.fetch(req({ feature: "currency" }, {}, "/v1/use"), env)).json();
+  assert.equal(guest.limit, 9999);
+  assert.equal(guest.plan, "guest");
   const u = await upsertUser(env.DB, { provider: "google", sub: "1", email: "a@x.com" });
   const token = await createSession(env.DB, u.id, "app");
   const r = await worker.fetch(req({ feature: "currency" }, { authorization: `Bearer ${token}` }, "/v1/use"), env);
-  assert.deepEqual(await r.json(), { ok: true, remaining: 14, limit: 15, plan: "free" });
+  assert.deepEqual(await r.json(), { ok: true, remaining: 9998, limit: 9999, plan: "free" });
   assert.equal((await worker.fetch(req({ feature: "nope" }, {}, "/v1/use"), env)).status, 400);
 });
 
@@ -242,7 +240,7 @@ test("cabinet: guest sees sign-in, user sees usage and prices, delete removes th
   const cookie = "fcm_s=" + await createSession(env.DB, u.id, "web");
   const page = await (await worker.fetch(get("/account", { cookie, "accept-language": "ru" }), env)).text();
   assert.match(page, /&lt;b&gt;Ann&lt;\/b&gt;/, "name is escaped");
-  assert.match(page, /Ответы нейросети<\/span><span>1 \/ 50/);
+  assert.match(page, /Ответы нейросети<\/span><span>1 \/ без лимита/);
   assert.match(page, /149 ₽/);
   assert.match(page, /1 190 ₽/);
   assert.match(page, /Оплата скоро/);

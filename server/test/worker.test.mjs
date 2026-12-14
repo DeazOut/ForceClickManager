@@ -13,8 +13,8 @@ test("answers and strips reasoning", async () => {
   assert.equal(r.status, 200);
   const j = await r.json();
   assert.equal(j.answer, "Serendipity — a happy accident.");
-  assert.equal(j.remaining, 34);
-  assert.equal(j.limit, 35);
+  assert.equal(j.remaining, 99);
+  assert.equal(j.limit, 100);
   assert.equal(j.plan, "guest");
   assert.equal(calls[0].model, "@cf/google/gemma-4-26b-a4b-it");
   assert.match(calls[0].input.messages[0].content, /Answer in this language: Русский/);
@@ -51,12 +51,12 @@ test("daily neuron limit → service_limit, or fallback provider if configured",
 test("per-device daily and per-minute limits", async () => {
   const { env } = makeEnv({ ai: ok, vars: { PER_MINUTE: "100" } });
   const t0 = Date.UTC(2026, 11, 13, 10, 0, 0);
-  for (let i = 0; i < 35; i++) assert.equal((await handleAnswer(req({ text: "w" }), env, t0 + i * 61000)).status, 200);
-  const r = await handleAnswer(req({ text: "w" }), env, t0 + 40 * 61000);
+  for (let i = 0; i < 100; i++) assert.equal((await handleAnswer(req({ text: "w" }), env, t0 + i * 61000)).status, 200);
+  const r = await handleAnswer(req({ text: "w" }), env, t0 + 110 * 61000);
   assert.equal(r.status, 429);
   const lim = await r.json();
   assert.equal(lim.error, "daily_limit");
-  assert.equal(lim.limit, 35);
+  assert.equal(lim.limit, 100);
   assert.equal(lim.plan, "guest");
   // Новые сутки по UTC — снова можно.
   assert.equal((await handleAnswer(req({ text: "w" }), env, t0 + 24 * 3600 * 1000)).status, 200);

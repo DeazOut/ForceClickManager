@@ -413,7 +413,10 @@ export default {
       return offerPage(lang, { name: env.SELLER_NAME, inn: env.SELLER_INN, email: env.SELLER_EMAIL, phone: env.SELLER_PHONE }, { month: PRICES.monthly, year: PRICES.yearly });
     }
     if (path === "/pay/result" && (method === "POST" || method === "GET")) {
-      const answer = await handleResult(env, await formParams(request), now).catch(() => null);
+      const params = await formParams(request);
+      const answer = await handleResult(env, params, now).catch(() => null);
+      // Диагностика уведомлений: номер платежа, принято ли, длина подписи (32 — MD5, 64 — SHA-256). Без сумм и данных карт.
+      console.log(JSON.stringify({ ev: "pay_result", method: request.method, inv: params.InvId || null, ok: Boolean(answer), sigLen: String(params.SignatureValue || "").length }));
       return new Response(answer || "bad sign", { status: answer ? 200 : 400, headers: { "content-type": "text/plain; charset=utf-8" } });
     }
     if (path === "/pay/success" && (method === "GET" || method === "POST")) {

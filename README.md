@@ -76,7 +76,7 @@ Force Click Manager updates itself. Once a day it checks the latest release on G
 
 | Source | Price | Where your text goes |
 |---|---|---|
-| **Force Click Cloud** (default) | free, no key: 35 answers a day, 50 with a free account, unlimited with Pro | our Cloudflare Worker, then Workers AI |
+| **Force Click Cloud** (default) | free, no key: 100 answers a day, unlimited with a free account | our Cloudflare Worker, then Workers AI |
 | macOS Dictionary | free, offline | nowhere |
 | **GLM-4.7-Flash** by Z.ai | free, needs a free key from [z.ai](https://z.ai) | api.z.ai |
 | OpenRouter free models | free, ~50 requests/day | OpenRouter and the model provider |
@@ -88,16 +88,16 @@ Or skip AI entirely: the **Open Google** mode just opens a normal Google search 
 
 ## Account and Pro
 
-Everything works without an account. Signing in with Google or Yandex (*Settings → Account*) raises the daily limits; **Force Click Pro** removes them.
+Force Click Manager is free. Signing in with Google or Yandex (*Settings → Account*) removes the daily limit on AI answers; **Force Click Pro** adds Summary — a short retelling of a linked page.
 
 | | Without an account | Free account | Pro |
 |---|---|---|---|
-| AI answers (Force Click Cloud) | 35 a day | 50 a day | unlimited |
-| Currency conversions | 5 a day | 15 a day | unlimited |
-| Page summaries from links (Force Click Cloud) | — | — | ✓ |
+| AI answers (Force Click Cloud) | 100 a day | unlimited | unlimited |
+| Currency conversions | unlimited | unlimited | unlimited |
+| Summary of linked pages (Force Click Cloud) | — | — | ✓ |
 | Units, dates, maps, link previews | ✓ | ✓ | ✓ |
 
-Pro will cost $1.5 a month or $12 a year; payments are coming soon. Your own answer source (Ollama or your own API key) is never limited. Account page: [force-click-cloud.deazout.workers.dev/account](https://force-click-cloud.deazout.workers.dev/account).
+Pro costs 149 ₽ a month or 1 190 ₽ a year; payments are being connected. Your own answer source (Ollama or your own API key) is never limited. “Unlimited” means fair use: up to 500 answers a day. Account page: [force-click-cloud.deazout.workers.dev/account](https://force-click-cloud.deazout.workers.dev/account).
 
 ## How you trigger it
 

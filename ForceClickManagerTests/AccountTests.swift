@@ -20,24 +20,25 @@ final class AccountTests: XCTestCase {
     }
 
     func testPlanLimitsMatchServer() {
-        XCTAssertEqual(CloudPlan.guest.defaultLimits, CloudPlan.Limits(ai: 35, currency: 5))
-        XCTAssertEqual(CloudPlan.free.defaultLimits, CloudPlan.Limits(ai: 50, currency: 15))
+        XCTAssertEqual(CloudPlan.guest.defaultLimits, CloudPlan.Limits(ai: 100, currency: 9999))
+        XCTAssertEqual(CloudPlan.free.defaultLimits, CloudPlan.Limits(ai: 500, currency: 9999))
         XCTAssertEqual(CloudPlan.pro.defaultLimits.ai, 500)
         XCTAssertEqual(CloudPlan.limitText(9999), "без лимита")
-        XCTAssertEqual(CloudPlan.limitText(50), "50")
+        XCTAssertEqual(CloudPlan.limitText(500), "без лимита")
+        XCTAssertEqual(CloudPlan.limitText(100), "100")
         XCTAssertTrue(CloudPlan.owner.isPro)
         XCTAssertFalse(CloudPlan.free.isPro)
     }
 
     func testUpsellTexts() {
-        XCTAssertEqual(CloudUpsell.answers(limit: 35, plan: .guest), "35 ответов на сегодня закончились. Войдите — будет 50 в день.")
-        XCTAssertEqual(CloudUpsell.answers(limit: 50, plan: .free), "50 ответов на сегодня закончились. С Pro — без лимита.")
+        XCTAssertEqual(CloudUpsell.answers(limit: 100, plan: .guest), "100 ответов на сегодня закончились. Войдите — с аккаунтом ответы без лимита.")
+        XCTAssertEqual(CloudUpsell.answers(limit: 500, plan: .free), "Дневной предел ответов (500) исчерпан. Завтра он обновится.")
         XCTAssertEqual(CloudUpsell.currency(limit: 5, plan: .guest), "Пересчёт валют: 5 в день без входа. Войдите — будет 15.")
         XCTAssertEqual(CloudUpsell.currency(limit: 15, plan: .free), "Пересчёт валют: 15 в день. С Pro — без лимита.")
-        XCTAssertEqual(AnswerError.cloudDailyLimit(35, .guest).errorDescription, CloudUpsell.answers(limit: 35, plan: .guest))
+        XCTAssertEqual(AnswerError.cloudDailyLimit(100, .guest).errorDescription, CloudUpsell.answers(limit: 100, plan: .guest))
         XCTAssertFalse(AnswerError.cloudProRequired.canRetry)
         Loc.override = "en"
-        XCTAssertEqual(CloudUpsell.answers(limit: 35, plan: .guest), "You've used today's 35 answers. Sign in to get 50 a day.")
+        XCTAssertEqual(CloudUpsell.answers(limit: 100, plan: .guest), "You've used today's 100 answers. Sign in for unlimited answers.")
     }
 
     func testCloudUnreachableExplainsVPNForRussianUsers() {

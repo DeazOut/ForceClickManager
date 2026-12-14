@@ -220,9 +220,7 @@ struct AccountSettingsTab: View {
                     PlanBadge(plan: account.plan)
                 }
                 if !account.signedIn {
-                    Text(LF("С аккаунтом — %@ ответов нейросети и %@ пересчётов валют в день вместо %@ и %@. Pro снимает ограничения.",
-                            CloudPlan.free.defaultLimits.ai, CloudPlan.free.defaultLimits.currency,
-                            CloudPlan.guest.defaultLimits.ai, CloudPlan.guest.defaultLimits.currency))
+                    Text(LF("Без входа — %@ ответов нейросети в день, с аккаунтом — без лимита. Пересчёт валют всегда без лимита. Pro добавляет «Кратко» — пересказ страниц по ссылке.", CloudPlan.guest.defaultLimits.ai))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         ForEach(CloudLoginProvider.allCases) { p in
@@ -251,7 +249,7 @@ struct AccountSettingsTab: View {
                 LabeledContent(L("Ответы нейросети"), value: "\(account.used.ai) / \(CloudPlan.limitText(account.limits.ai))")
                 LabeledContent(L("Пересчёт валют"), value: "\(account.used.currency) / \(CloudPlan.limitText(account.limits.currency))")
                 LabeledContent(L("Пересказ страниц"), value: account.plan.isPro ? L("включено") : L("только в Pro"))
-                Text(L("Лимиты действуют для Force Click Cloud и пересчёта валют. Свой источник ответов (Ollama, свой ключ) не ограничен."))
+                Text(L("Лимиты действуют только для Force Click Cloud. Свой источник ответов (Ollama, свой ключ) не ограничен."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if account.plan != .owner {
@@ -262,7 +260,7 @@ struct AccountSettingsTab: View {
                     if let d = account.nextCharge {
                         Text(LF("Автопродление включено, следующее списание — %@.", Self.dateText(d))).foregroundStyle(.secondary)
                     }
-                    Text(LF("Без лимита ответов и пересчётов, пересказ страниц по ссылке. %@ в месяц или %@ в год.", account.prices.monthly, account.prices.yearly))
+                    Text(LF("«Кратко» — пересказ страницы по ссылке в 3–4 предложениях — и новые функции Pro. %@ в месяц или %@ в год.", account.prices.monthly, account.prices.yearly))
                         .fixedSize(horizontal: false, vertical: true)
                     if account.paymentsAvailable {
                         Button(account.plan == .pro ? L("Продлить Pro…") : L("Оформить Pro…")) { account.openPro() }

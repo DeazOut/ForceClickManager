@@ -25,16 +25,17 @@ enum CloudPlan: String, Codable {
     /// Значения по умолчанию, пока сервер не ответил.
     var defaultLimits: Limits {
         switch self {
-        case .guest: return Limits(ai: 35, currency: 5)
-        case .free: return Limits(ai: 50, currency: 15)
-        case .pro: return Limits(ai: 500, currency: CloudPlan.unlimited)
+        case .guest: return Limits(ai: 100, currency: CloudPlan.unlimited)
+        case .free, .pro: return Limits(ai: CloudPlan.fairUse, currency: CloudPlan.unlimited)
         case .owner: return Limits(ai: CloudPlan.unlimited, currency: CloudPlan.unlimited)
         }
     }
 
     static let unlimited = 9999
+    /// «Без лимита» для вошедших — при разумном использовании (защитный предел в сутки, как на сервере).
+    static let fairUse = 500
 
-    static func limitText(_ n: Int) -> String { n >= unlimited ? L("без лимита") : "\(n)" }
+    static func limitText(_ n: Int) -> String { n >= fairUse ? L("без лимита") : "\(n)" }
 }
 
 enum CloudLoginProvider: String, CaseIterable, Identifiable {
@@ -50,10 +51,8 @@ enum CloudUpsell {
     static func answers(limit: Int, plan: CloudPlan) -> String {
         switch plan {
         case .guest:
-            return LF("%@ ответов на сегодня закончились. Войдите — будет %@ в день.", limit, CloudPlan.free.defaultLimits.ai)
-        case .free:
-            return LF("%@ ответов на сегодня закончились. С Pro — без лимита.", limit)
-        case .pro, .owner:
+            return LF("%@ ответов на сегодня закончились. Войдите — с аккаунтом ответы без лимита.", limit)
+        case .free, .pro, .owner:
             return LF("Дневной предел ответов (%@) исчерпан. Завтра он обновится.", limit)
         }
     }
