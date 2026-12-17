@@ -61,7 +61,7 @@ enum CloudUpsell {
     static func currency(limit: Int, plan: CloudPlan) -> String {
         switch plan {
         case .guest:
-            return LF("Пересчёт валют: %@ в день без входа. Войдите — будет %@.", limit, CloudPlan.free.defaultLimits.currency)
+            return LF("Пересчёт валют: %@ в день без входа. Войдите — будет %@.", limit, CloudPlan.limitText(CloudPlan.free.defaultLimits.currency))
         default:
             return LF("Пересчёт валют: %@ в день. С Pro — без лимита.", limit)
         }

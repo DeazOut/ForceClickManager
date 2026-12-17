@@ -65,6 +65,8 @@ final class InvocationCoordinator {
     /// Сильное нажатие пришлось на ссылку: отменить обычный щелчок по ней, чтобы браузер не перешёл по ссылке.
     var onLinkCard: (() -> Void)?
     private var lastSource: InvocationSource = .hotkey
+    /// Последний запуск распознавания с экрана: новый вызов отменяет результат старого.
+    private var ocrToken: UUID?
 
     init() {
         card.model.onAction = { [weak self] action in self?.handle(action) }
@@ -96,6 +98,7 @@ final class InvocationCoordinator {
         highlighter.hide()
         toast.hide()
         pendingSelection = nil
+        ocrToken = nil
 
         let outcome = extractor.extract(atAX: axPoint, excluded: Set(settings.excludedBundleIDs))
         Log.app.info("Вызов: \(source.rawValue, privacy: .public)")
@@ -120,8 +123,31 @@ final class InvocationCoordinator {
             card.close()
             toast.show(L("Поле пароля — Force Click Manager его не читает"), near: mouse)
         case .nothing:
-            // Нажатие мимо текста: без окна — короткая подсказка внизу экрана, исчезает сама.
             card.close()
+            // Приложение не отдало текст (например, «Книги»): пробуем распознать слово на экране.
+            if #available(macOS 14.0, *), let pid = extractor.windowOwnerPid(at: axPoint), pid != getpid() {
+                let app = AppInfo(pid: pid)
+                if let b = app.bundleID, settings.excludedBundleIDs.contains(b) { return }
+                guard ScreenOCR.hasPermission else {
+                    ScreenOCR.requestPermissionOnce()
+                    toast.show(L("Это приложение не отдаёт текст. Чтобы читать слова с экрана, разрешите Force Click Manager «Запись экрана» в Системных настройках."), near: mouse)
+                    return
+                }
+                let token = UUID()
+                ocrToken = token
+                Task { @MainActor [weak self] in
+                    let found = await ScreenOCR.extract(atAX: axPoint, pid: pid, app: app)
+                    guard let self, self.ocrToken == token else { return }
+                    if let t = found {
+                        QAReport.write("ocr: «\(t.text)»")
+                        self.proceed(t, anchor: self.anchor(for: t, fallback: pointerAnchor))
+                    } else {
+                        self.toast.show(L("Текст не найден — выделите его и нажмите ещё раз"), near: mouse)
+                    }
+                }
+                return
+            }
+            // Нажатие мимо текста: без окна — короткая подсказка внизу экрана, исчезает сама.
             toast.show(L("Текст не найден — выделите его и нажмите ещё раз"), near: mouse)
         case .selectionUnverified(let t):
             pendingSelection = t

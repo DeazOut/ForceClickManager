@@ -159,7 +159,15 @@ final class TextExtractor {
 
         var hit: AXUIElement?
         let err = AXUIElementCopyElementAtPosition(systemWide, Float(point.x), Float(point.y), &hit)
-        guard err == .success, let element = hit else {
+        let element: AXUIElement
+        if err == .success, let h = hit {
+            element = h
+        } else if let found = elementViaOwningApp(at: point) {
+            // «Книги» и другие приложения, где текст рисует WebKit в отдельном процессе:
+            // общесистемный поиск по координатам не находит элемент — спрашиваем само приложение.
+            QAReport.write("ax-fallback: \(found.via) (системный поиск: код \(err.rawValue))")
+            element = found.element
+        } else {
             return .nothing(reason: LF("Под указателем нет доступного элемента (код %@).", err.rawValue), app: nil)
         }
         var pid: pid_t = 0
@@ -533,6 +541,77 @@ final class TextExtractor {
             cur = parent(c)
         }
         return nil
+    }
+
+    // MARK: - Запасной поиск элемента через приложение под указателем
+
+    /// Окно под указателем → его приложение → элемент. Сначала поиск по координатам у самого приложения,
+    /// потом то же после включения дерева доступности по запросу (AXManualAccessibility),
+    /// потом обход окна в поисках веб-области с текстом (WebKit отвечает на текстовые маркеры по координатам).
+    private func elementViaOwningApp(at point: CGPoint) -> (element: AXUIElement, via: String)? {
+        guard let pid = windowOwnerPid(at: point), pid != getpid() else { return nil }
+        let appEl = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(appEl, 0.6)
+        var hit: AXUIElement?
+        if AXUIElementCopyElementAtPosition(appEl, Float(point.x), Float(point.y), &hit) == .success, let h = hit {
+            return (h, "поиск у приложения")
+        }
+        AXUIElementSetAttributeValue(appEl, "AXManualAccessibility" as CFString, kCFBooleanTrue)
+        hit = nil
+        if AXUIElementCopyElementAtPosition(appEl, Float(point.x), Float(point.y), &hit) == .success, let h = hit {
+            return (h, "поиск у приложения после AXManualAccessibility")
+        }
+        if let web = webAreaContaining(point, in: appEl) {
+            return (web, "веб-область окна")
+        }
+        return nil
+    }
+
+    /// Владелец самого верхнего обычного окна под точкой (координаты — как у Accessibility: от левого верхнего угла).
+    func windowOwnerPid(at point: CGPoint) -> pid_t? {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]
+        else { return nil }
+        let own = getpid()
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  let pid = w[kCGWindowOwnerPID as String] as? pid_t, pid != own,
+                  let b = w[kCGWindowBounds as String] as? [String: Any],
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary), r.contains(point)
+            else { continue }
+            return pid
+        }
+        return nil
+    }
+
+    /// Обход окна под точкой: самая глубокая AXWebArea, внутри которой точка. Ограничен по числу элементов и времени.
+    private func webAreaContaining(_ point: CGPoint, in appEl: AXUIElement) -> AXUIElement? {
+        guard let windows = attr(appEl, "AXWindows") as? [AXUIElement] else { return nil }
+        let deadline = Date().addingTimeInterval(0.35)
+        var queue = windows.filter { frame(of: $0)?.contains(point) ?? false }
+        var visited = 0
+        var best: AXUIElement?
+        while !queue.isEmpty, visited < 3000, Date() < deadline {
+            let el = queue.removeFirst()
+            visited += 1
+            if (attr(el, "AXRole") as? String) == "AXWebArea" { best = el }
+            guard let kids = attr(el, "AXChildren") as? [AXUIElement] else { continue }
+            for k in kids {
+                // Заходим только в элементы, которые накрывают точку (или без известной рамки).
+                if let f = frame(of: k), !f.isEmpty, !f.contains(point) { continue }
+                queue.append(k)
+            }
+        }
+        QAReport.write("ax-fallback: обход окна — элементов \(visited), веб-область \(best == nil ? "не найдена" : "найдена")")
+        return best
+    }
+
+    private func frame(of el: AXUIElement) -> CGRect? {
+        guard let p = attr(el, "AXPosition"), let s = attr(el, "AXSize"),
+              CFGetTypeID(p) == AXValueGetTypeID(), CFGetTypeID(s) == AXValueGetTypeID() else { return nil }
+        var pt = CGPoint.zero
+        var sz = CGSize.zero
+        guard AXValueGetValue(p as! AXValue, .cgPoint, &pt), AXValueGetValue(s as! AXValue, .cgSize, &sz) else { return nil }
+        return CGRect(origin: pt, size: sz)
     }
 
     // MARK: - Только выделение (в том же окне)
