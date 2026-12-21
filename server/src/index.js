@@ -15,6 +15,7 @@ import { canSummarize, limitsFor, PRICES, UNLIMITED } from "./plans.js";
 import { billingMode, recurringEnabled, cancelSubscription, chargeDue, createCheckout, handleResult, isBillingConfigured, paymentStatus, subscriptionOf } from "./billing.js";
 import { consumeAuthCode, consumeWebLink, createSession, createWebLink, deleteSession, deleteUser, findUsersByEmail, grantPro, planOf, stats, userForToken } from "./db.js";
 import { finishAuth, isConfigured, startAuth } from "./auth.js";
+import { createFolder, deleteFolder, deleteWord, listSaved, renameFolder, SavedError, saveWord, updateWord } from "./saved.js";
 import {
   accountPage, adminMessage, adminPage, cookieToken, deletedPage, errorPage, forbiddenPage, langOf, loginDonePage,
   notConfiguredPage, privacyPage, homePage, staleFormPage, offerPage, proMessage, proPage, setContact, sessionCookie, clearCookie,
@@ -292,6 +293,36 @@ async function handleLogout(request, env) {
   return json(200, { ok: true });
 }
 
+// MARK: - Сохранённые слова (только вошедшие)
+
+async function handleSaved(request, env, now, path, method) {
+  if (!env.DB) return json(503, { error: "accounts_unavailable" });
+  const user = await userForToken(env.DB, bearer(request), now).catch(() => null);
+  if (!user) return json(401, { error: "not_signed_in" });
+  if (Number(request.headers.get("content-length") || 0) > 32768) return json(413, { error: "too_large" });
+  let body = {};
+  if (method === "POST" || method === "PATCH") {
+    try { body = (await request.json()) || {}; } catch { return json(400, { error: "bad_json" }); }
+    if (typeof body !== "object" || Array.isArray(body)) return json(400, { error: "bad_json" });
+  }
+  const m = path.match(/^\/v1\/(saved|folders)(?:\/([A-Za-z0-9-]{1,64}))?$/);
+  if (!m) return json(404, { error: "not_found" });
+  const [, kind, id] = m;
+  try {
+    if (kind === "saved" && !id && method === "GET") return json(200, await listSaved(env.DB, user.id));
+    if (kind === "saved" && !id && method === "POST") return json(200, { word: await saveWord(env.DB, user.id, body, now) });
+    if (kind === "saved" && id && method === "PATCH") return json(200, { word: await updateWord(env.DB, user.id, id, body, now) });
+    if (kind === "saved" && id && method === "DELETE") { await deleteWord(env.DB, user.id, id); return json(200, { ok: true }); }
+    if (kind === "folders" && !id && method === "POST") return json(200, { folder: await createFolder(env.DB, user.id, body, now) });
+    if (kind === "folders" && id && method === "PATCH") return json(200, { folder: await renameFolder(env.DB, user.id, id, body) });
+    if (kind === "folders" && id && method === "DELETE") { await deleteFolder(env.DB, user.id, id, now); return json(200, { ok: true }); }
+  } catch (e) {
+    if (e instanceof SavedError) return json(e.status, { error: e.code });
+    return json(500, { error: "failed" });
+  }
+  return json(405, { error: "method_not_allowed" });
+}
+
 // MARK: - Сайт
 
 /** Защита от поддельных форм: форма должна прийти с нашего же сайта. */
@@ -400,6 +431,7 @@ export default {
     if (method === "POST" && path === "/v1/auth/token") return handleToken(request, env, now);
     if (method === "POST" && path === "/v1/logout") return handleLogout(request, env);
     if (method === "POST" && path === "/v1/web-link") return handleWebLink(request, env, now);
+    if (path.startsWith("/v1/saved") || path.startsWith("/v1/folders")) return handleSaved(request, env, now, path, method);
 
     if (method === "GET" && path === "/pro") return handlePro(request, env, now);
     if (method === "POST" && path === "/pro/checkout") return handleCheckout(request, env, now);

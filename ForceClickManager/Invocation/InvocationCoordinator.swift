@@ -373,6 +373,28 @@ final class InvocationCoordinator {
         }
     }
 
+    /// Закладка: слово, ответ из карточки, предложение и приложение — в выбранную папку.
+    private func saveCurrent(folderId: String?) {
+        guard let t = current else { return }
+        guard CloudAccount.shared.signedIn else {
+            card.model.saveHint = L("Войдите, чтобы сохранять слова в закладки.")
+            return
+        }
+        var answer: String?
+        if case .answer(let a) = card.model.state { answer = a }
+        let model = card.model
+        model.saveState = .saving
+        Task { @MainActor in
+            let store = SavedStore.shared
+            if !store.loaded { await store.load() }
+            if let w = await store.save(text: t.text, answer: answer, sentence: t.sentence, app: t.app.name, folderId: folderId) {
+                model.saveState = .saved(store.folderName(w.folderId))
+            } else {
+                model.saveState = .failed(store.errorText ?? L("Не удалось сохранить."))
+            }
+        }
+    }
+
     private func showProForSummary(_ model: LinkPreviewModel) {
         model.summarizing = false
         model.summary = CloudUpsell.summary
@@ -528,6 +550,15 @@ final class InvocationCoordinator {
         case .openPro:
             card.close()
             CloudAccount.shared.openPro()
+        case .save(let folderId):
+            saveCurrent(folderId: folderId)
+        case .saveToNewFolder:
+            guard CloudAccount.shared.signedIn else { card.model.saveHint = L("Войдите, чтобы сохранять слова в закладки."); return }
+            guard let name = FolderNamePrompt.ask(title: L("Новая папка"), initial: "") else { return }
+            Task { @MainActor [weak self] in
+                if let f = await SavedStore.shared.createFolder(name: name) { self?.saveCurrent(folderId: f.id) }
+                else { self?.card.model.saveState = .failed(SavedStore.shared.errorText ?? L("Не удалось создать папку.")) }
+            }
         }
     }
 

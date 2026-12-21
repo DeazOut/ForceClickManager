@@ -276,6 +276,7 @@ final class CloudAccount: ObservableObject {
             _ = try? await CloudAPI.send(try CloudAPI.request("/v1/logout", method: "POST", json: [:], timeout: 6))
         }
         CloudSession.set(nil)
+        SavedStore.shared.reset()
         signedIn = false
         email = nil
         name = nil

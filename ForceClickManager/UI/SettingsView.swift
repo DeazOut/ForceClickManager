@@ -272,6 +272,9 @@ struct AccountSettingsTab: View {
             }
             Section {
                 HStack {
+                    if account.signedIn {
+                        Button(L("Сохранённое…")) { WindowManager.shared.showSaved() }
+                    }
                     Button(L("Личный кабинет…")) { account.openCabinet() }
                     Button(L("Обновить")) { Task { await account.refresh() } }
                     Spacer()

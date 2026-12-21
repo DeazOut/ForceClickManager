@@ -21,9 +21,14 @@ final class WindowManager: NSObject, NSWindowDelegate {
     private var settingsWindow: NSWindow?
     private var testWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var savedWindow: NSWindow?
 
     func showSettings() {
         settingsWindow = show(settingsWindow, title: L("Настройки Force Click Manager")) { AnyView(SettingsView()) }
+    }
+
+    func showSaved() {
+        savedWindow = show(savedWindow, title: L("Сохранённое"), resizable: true) { AnyView(SavedView()) }
     }
 
     func showTest() {
@@ -47,13 +52,17 @@ final class WindowManager: NSObject, NSWindowDelegate {
             w.title = L("Проверить жест")
             w.contentViewController = NSHostingController(rootView: TestPanel())
         }
+        if let w = savedWindow {
+            w.title = L("Сохранённое")
+            w.contentViewController = NSHostingController(rootView: SavedView())
+        }
         if let w = onboardingWindow {
             w.title = L("Добро пожаловать в Force Click Manager")
             w.contentViewController = NSHostingController(rootView: OnboardingView(onFinish: { [weak self] in self?.onboardingWindow?.close() }))
         }
     }
 
-    private func show(_ existing: NSWindow?, title: String, content: () -> AnyView) -> NSWindow {
+    private func show(_ existing: NSWindow?, title: String, resizable: Bool = false, content: () -> AnyView) -> NSWindow {
         // Пока открыто окно, приложение — обычная программа: есть в Dock и в ⌘Tab, работает меню «Правка».
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
@@ -63,7 +72,8 @@ final class WindowManager: NSObject, NSWindowDelegate {
         }
         let w = NSWindow(contentViewController: NSHostingController(rootView: content()))
         w.title = title
-        w.styleMask = [.titled, .closable, .miniaturizable]
+        w.styleMask = resizable ? [.titled, .closable, .miniaturizable, .resizable] : [.titled, .closable, .miniaturizable]
+        if resizable { w.setContentSize(NSSize(width: 920, height: 580)) }
         w.isReleasedWhenClosed = false
         w.delegate = self
         w.center()
@@ -152,10 +162,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let who = note.object as? String ?? ""
             Task { @MainActor in
                 self?.coordinator.toast.show(who.isEmpty ? L("Вы вошли в Force Click Cloud") : LF("Вы вошли: %@", who), near: NSEvent.mouseLocation, seconds: 2.5)
+                await SavedStore.shared.load()
             }
         }
         if CloudAccount.shared.signedIn {
-            Task { await CloudAccount.shared.refresh() }
+            Task {
+                await CloudAccount.shared.refresh()
+                await SavedStore.shared.load()
+            }
         }
         if DemoShots.requestedDirectory() == nil, settings.onboardingDone {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in self?.migrateToCloudIfNeeded() }
@@ -265,6 +279,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    @objc private func openSaved() {
+        WindowManager.shared.showSaved()
+    }
+
     @objc private func checkForUpdates() {
         Updater.shared.check(userInitiated: true)
     }
@@ -276,6 +294,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(header)
         menu.addItem(.separator())
         menu.addItem(item(L("Настройки…"), #selector(openSettings), key: ","))
+        menu.addItem(item(L("Сохранённое…"), #selector(openSaved)))
         menu.addItem(item(L("Проверить жест…"), #selector(openTest)))
         menu.addItem(item(L("Первоначальная настройка…"), #selector(openOnboarding)))
         menu.addItem(item(L("Проверить обновления…"), #selector(checkForUpdates)))

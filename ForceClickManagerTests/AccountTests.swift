@@ -33,12 +33,26 @@ final class AccountTests: XCTestCase {
     func testUpsellTexts() {
         XCTAssertEqual(CloudUpsell.answers(limit: 100, plan: .guest), "100 ответов на сегодня закончились. Войдите — с аккаунтом ответы без лимита.")
         XCTAssertEqual(CloudUpsell.answers(limit: 500, plan: .free), "Дневной предел ответов (500) исчерпан. Завтра он обновится.")
-        XCTAssertEqual(CloudUpsell.currency(limit: 5, plan: .guest), "Пересчёт валют: 5 в день без входа. Войдите — будет 15.")
+        XCTAssertEqual(CloudUpsell.currency(limit: 5, plan: .guest), "Пересчёт валют: 5 в день без входа. Войдите — будет без лимита.")
         XCTAssertEqual(CloudUpsell.currency(limit: 15, plan: .free), "Пересчёт валют: 15 в день. С Pro — без лимита.")
         XCTAssertEqual(AnswerError.cloudDailyLimit(100, .guest).errorDescription, CloudUpsell.answers(limit: 100, plan: .guest))
         XCTAssertFalse(AnswerError.cloudProRequired.canRetry)
         Loc.override = "en"
         XCTAssertEqual(CloudUpsell.answers(limit: 100, plan: .guest), "You've used today's 100 answers. Sign in for unlimited answers.")
+    }
+
+    func testSavedWordParsing() {
+        let w = SavedStore.word(["id": "w1", "folderId": NSNull(), "text": "serendipity", "answer": "счастливая случайность",
+                                 "sentence": "Pure serendipity.", "app": "Books", "note": "", "createdAt": "2026-12-18T10:00:00.000Z"])
+        XCTAssertEqual(w?.text, "serendipity")
+        XCTAssertNil(w?.folderId)
+        XCTAssertEqual(w?.app, "Books")
+        XCTAssertNotNil(w?.createdAt)
+        XCTAssertEqual(SavedStore.word(["id": "w2", "folderId": "f1", "text": "hygge"])?.folderId, "f1")
+        XCTAssertNil(SavedStore.word(["text": "no id"]))
+        XCTAssertEqual(SavedStore.folder(["id": "f1", "name": "English"]), SavedFolder(id: "f1", name: "English"))
+        Loc.override = "ru"
+        XCTAssertEqual(SavedStore.defaultFolderName, "Сохранённое")
     }
 
     func testCloudUnreachableExplainsVPNForRussianUsers() {

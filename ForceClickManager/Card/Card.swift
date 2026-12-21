@@ -7,6 +7,9 @@ enum CardAction {
     case copy, google, retry, useSelection, openAccessibility, openSettings, close
     case signIn(CloudLoginProvider)
     case openPro
+    /// Сохранить слово в закладки: nil — папка «Сохранённое».
+    case save(folderId: String?)
+    case saveToNewFolder
 }
 
 /// Что предложить, когда лимит Force Click Cloud кончился.
@@ -39,6 +42,12 @@ final class CardModel: ObservableObject {
     /// Если содержимое выше экрана — карточка прокручивается внутри себя на этой высоте.
     @Published var scrollHeight: CGFloat?
 
+    enum SaveState: Equatable { case idle, saving, saved(String), failed(String) }
+    /// Закладка для текущего слова.
+    @Published var saveState: SaveState = .idle
+    /// Гостю: «войдите, чтобы сохранять».
+    @Published var saveHint: String?
+
     var cardWidth: CGFloat { special?.width ?? 360 }
 
     var onAction: (CardAction) -> Void = { _ in }
@@ -47,6 +56,8 @@ final class CardModel: ObservableObject {
         if case .link(let old)? = self.special { Task { @MainActor in old.stop() } }
         self.title = title
         self.subtitle = subtitle
+        self.saveState = .idle
+        self.saveHint = nil
         self.special = special
         self.scrollHeight = nil
         self.state = state
@@ -156,6 +167,12 @@ struct CardView: View {
                     .disabled(!isAnswer)
                 Button(L("Открыть в Google")) { model.onAction(.google) }
             }
+            SaveWordButton(model: model, enabled: isAnswer)
+            if let hint = model.saveHint {
+                Text(hint).font(.system(size: 11)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                UpsellButtons(kind: .signIn) { model.onAction($0) }
+            }
         }
         .controlSize(.small)
         .buttonStyle(.bordered)
@@ -164,6 +181,45 @@ struct CardView: View {
     private var isAnswer: Bool {
         if case .answer = model.state { return true }
         return false
+    }
+}
+
+/// «★ Сохранить» — в «Сохранённое» одним нажатием; стрелка — выбрать папку или создать новую.
+struct SaveWordButton: View {
+    @ObservedObject var model: CardModel
+    @ObservedObject var store = SavedStore.shared
+    let enabled: Bool
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Menu {
+                Button(SavedStore.defaultFolderName) { model.onAction(.save(folderId: nil)) }
+                ForEach(store.folders) { f in
+                    Button(f.name) { model.onAction(.save(folderId: f.id)) }
+                }
+                Divider()
+                Button(L("Новая папка…")) { model.onAction(.saveToNewFolder) }
+            } label: {
+                Label(title, systemImage: isSaved ? "star.fill" : "star")
+            } primaryAction: {
+                model.onAction(.save(folderId: nil))
+            }
+            .fixedSize()
+            .disabled(!enabled || model.saveState == .saving)
+            if case .failed(let msg) = model.saveState {
+                Text(msg).font(.system(size: 11)).foregroundStyle(.orange).lineLimit(2)
+            }
+        }
+    }
+
+    private var isSaved: Bool { if case .saved = model.saveState { return true }; return false }
+
+    private var title: String {
+        switch model.saveState {
+        case .saving: return L("Сохраняю…")
+        case .saved(let folder): return LF("Сохранено в «%@»", folder)
+        default: return L("Сохранить")
+        }
     }
 }
 

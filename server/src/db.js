@@ -66,6 +66,8 @@ export async function findUsersByEmail(db, email) {
 export async function deleteUser(db, userId) {
   // Платежи остаются (без личных данных) — это учёт доходов; автопродление отключается.
   await db.prepare("DELETE FROM subscriptions WHERE user_id = ?").bind(userId).run();
+  await db.prepare("DELETE FROM saved_words WHERE user_id = ?").bind(userId).run();
+  await db.prepare("DELETE FROM folders WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM auth_codes WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();

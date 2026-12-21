@@ -64,3 +64,26 @@ CREATE TABLE IF NOT EXISTS subscriptions (
   active INTEGER NOT NULL DEFAULT 1,
   updated_at INTEGER NOT NULL
 );
+
+-- Сохранённые слова (закладки) вошедших пользователей. folder_id NULL — папка «Сохранённое».
+CREATE TABLE IF NOT EXISTS folders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS folders_user ON folders (user_id);
+
+CREATE TABLE IF NOT EXISTS saved_words (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  folder_id TEXT,
+  text TEXT NOT NULL,
+  answer TEXT,
+  sentence TEXT,
+  app TEXT,
+  note TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS saved_user ON saved_words (user_id, created_at);
