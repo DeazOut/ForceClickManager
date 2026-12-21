@@ -86,18 +86,20 @@ Force Click Manager updates itself. Once a day it checks the latest release on G
 
 Or skip AI entirely: the **Open Google** mode just opens a normal Google search for the word. Keys are stored in the macOS Keychain.
 
-## Account and Pro
+## Account and support
 
-Force Click Manager is free. Signing in with Google or Yandex (*Settings → Account*) removes the daily limit on AI answers; **Force Click Pro** adds Summary — a short retelling of a linked page.
+Force Click Manager is free, and every feature is available to everyone. Signing in with Google or Yandex (*Settings → Account*) removes the daily limit on AI answers and turns on bookmarks.
 
-| | Without an account | Free account | Pro |
-|---|---|---|---|
-| AI answers (Force Click Cloud) | 100 a day | unlimited | unlimited |
-| Currency conversions | unlimited | unlimited | unlimited |
-| Summary of linked pages (Force Click Cloud) | — | — | ✓ |
-| Units, dates, maps, link previews | ✓ | ✓ | ✓ |
+| | Without an account | With an account |
+|---|---|---|
+| AI answers (Force Click Cloud) | 100 a day | unlimited |
+| Summary of selected text and linked pages | ✓ | ✓ |
+| Currency conversions, units, dates, maps, link previews | ✓ | ✓ |
+| Bookmarks with folders and notes | — | ✓ |
 
-Pro costs 149 ₽ a month or 1 190 ₽ a year; payments are being connected. Your own answer source (Ollama or your own API key) is never limited. “Unlimited” means fair use: up to 500 answers a day. Account page: [force-click-cloud.deazout.workers.dev/account](https://force-click-cloud.deazout.workers.dev/account).
+Your own answer source (Ollama or your own API key) is never limited. “Unlimited” means fair use: up to 500 answers a day. Account page: [force-click-cloud.deazout.workers.dev/account](https://force-click-cloud.deazout.workers.dev/account).
+
+If the app helps you, you can [buy the author a coffee ☕](https://force-click-cloud.deazout.workers.dev/support). It's voluntary and gives nothing in return — everything stays free.
 
 ## How you trigger it
 
@@ -122,7 +124,7 @@ Pro costs 149 ₽ a month or 1 190 ₽ a year; payments are being connected. You
 
 ## FAQ
 
-**Force Click Cloud doesn't answer in Russia.** The server runs on Cloudflare, which is often blocked in Russia. Turn on a VPN, or pick another answer source in *Settings → Answer* (the macOS Dictionary or Ollama work offline). The same applies to sign-in, the account page and payments.
+**Force Click Cloud doesn't answer in Russia.** The server runs on Cloudflare, which is often blocked in Russia. Turn on a VPN, or pick another answer source in *Settings → Answer* (the macOS Dictionary or Ollama work offline). The same applies to sign-in and the account page.
 
 **Nothing happens when I Force Click.** Open *Settings → Trigger → Test the gesture*. If the pressure counter doesn’t grow, macOS doesn’t share the gesture on your Mac — use the keyboard shortcut or BetterTouchTool.
 

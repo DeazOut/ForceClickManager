@@ -101,6 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let diag = DiagnosticsLog.shared
     private lazy var coordinator = InvocationCoordinator()
     private let forceMonitor = ForceClickMonitor()
+    private let serviceProvider = ServiceProvider()
     private var statusItem: NSStatusItem!
     private var pauseItem: NSMenuItem!
     private var cancellables = Set<AnyCancellable>()
@@ -121,6 +122,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         HotkeyManager.shared.handler = { [weak self] in self?.coordinator.invoke(source: .hotkey) }
+        // Правый клик по выделенному тексту → «Спросить Force Click Manager».
+        serviceProvider.onText = { [weak self] text, app in self?.coordinator.invoke(selection: text, app: app) }
+        NSApp.servicesProvider = serviceProvider
+        NSUpdateDynamicServices()
         HotkeyManager.shared.register(settings.shortcut)
 
         forceMonitor.onForceClick = { [weak self] in self?.coordinator.invoke(source: .forceClick) }
@@ -283,6 +288,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         WindowManager.shared.showSaved()
     }
 
+    @objc private func openSupport() {
+        CloudAccount.shared.openSupport()
+    }
+
     @objc private func checkForUpdates() {
         Updater.shared.check(userInitiated: true)
     }
@@ -298,6 +307,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         menu.addItem(item(L("Проверить жест…"), #selector(openTest)))
         menu.addItem(item(L("Первоначальная настройка…"), #selector(openOnboarding)))
         menu.addItem(item(L("Проверить обновления…"), #selector(checkForUpdates)))
+        menu.addItem(item(L("☕ Поддержать проект…"), #selector(openSupport)))
         menu.addItem(.separator())
         pauseItem = item(L("Приостановить"), #selector(togglePause))
         menu.addItem(pauseItem)

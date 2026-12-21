@@ -4,6 +4,7 @@ import Combine
 enum InvocationSource: String {
     case hotkey = "сочетание клавиш (или BetterTouchTool)"
     case forceClick = "сильное нажатие (встроенное)"
+    case service = "пункт «Спросить Force Click Manager» в контекстном меню"
 
     var title: String { L(rawValue) }
 }
@@ -83,6 +84,24 @@ final class InvocationCoordinator {
     var highlightFrames: [CGRect] { highlighter.current }
     func dismissCard() { card.close() }
 
+    /// Выделенный текст из контекстного меню («Службы»): карточка у указателя, дальше — как при сильном нажатии на выделение.
+    func invoke(selection text: String, app: AppInfo?) {
+        if settings.paused && !diagnostics.isTesting { return }
+        let mouse = NSEvent.mouseLocation
+        let pointerAnchor = CGRect(x: mouse.x - 2, y: mouse.y - 12, width: 4, height: 24)
+        lastSource = .service
+        sequencer.cancel()
+        highlighter.hide()
+        toast.hide()
+        pendingSelection = nil
+        ocrToken = nil
+        Log.app.info("Вызов: \(InvocationSource.service.rawValue, privacy: .public)")
+        QAReport.write("invoke source=\(InvocationSource.service.rawValue) length=\(text.count)")
+        let info = app ?? AppInfo(pid: getpid())
+        proceed(ExtractedText(text: text, kind: .selection, anchorAX: nil, sentence: nil,
+                              app: info, method: "NSServices"), anchor: pointerAnchor)
+    }
+
     /// point — точка вызова в координатах AppKit; по умолчанию — положение указателя.
     func invoke(source: InvocationSource, at point: CGPoint? = nil) {
         // Координаты и приложение фиксируем сразу, до появления своего окна.
@@ -99,6 +118,15 @@ final class InvocationCoordinator {
         toast.hide()
         pendingSelection = nil
         ocrToken = nil
+
+        // Сочетание клавиш: сначала выделенный текст в активном приложении, где бы ни был указатель.
+        if source == .hotkey, !diagnostics.isTesting,
+           let sel = extractor.focusedSelection(excluded: Set(settings.excludedBundleIDs)) {
+            Log.app.info("Вызов: \(source.rawValue, privacy: .public), выделение")
+            QAReport.write("invoke source=\(source.rawValue) selection length=\(sel.text.count) app=\(sel.app.bundleID ?? "?")")
+            proceed(sel, anchor: pointerAnchor)
+            return
+        }
 
         let outcome = extractor.extract(atAX: axPoint, excluded: Set(settings.excludedBundleIDs))
         Log.app.info("Вызов: \(source.rawValue, privacy: .public)")
@@ -247,7 +275,7 @@ final class InvocationCoordinator {
                     if case .denied(let limit, let plan) = await CloudAPI.use("currency") {
                         guard let self, let model else { return }
                         model.note = CloudUpsell.currency(limit: limit, plan: plan)
-                        model.buttons = self.upsellButtons(plan == .guest ? .signIn : .pro) + [self.copyLines(model)]
+                        model.buttons = self.upsellButtons(plan == .guest ? .signIn : .none) + [self.copyLines(model)]
                         model.objectWillChange.send()
                         return
                     }
@@ -338,11 +366,6 @@ final class InvocationCoordinator {
 
     /// Краткий пересказ страницы из мини-браузера выбранной моделью.
     private func summarize(_ model: LinkPreviewModel) {
-        // Пересказ через Force Click Cloud — только в Pro. Со своим источником (Ollama, свой ключ) — без ограничений.
-        if settings.provider == .cloud, !CloudAccount.shared.plan.isPro {
-            showProForSummary(model)
-            return
-        }
         let client: AnswerProvider
         do { client = try AnswerProviderFactory.make(settings: settings) } catch {
             model.summary = message(for: error)
@@ -365,9 +388,7 @@ final class InvocationCoordinator {
                 model?.summarizing = false
                 switch result {
                 case .success(let a): model?.summary = a
-                case .failure(let e):
-                    if case .cloudProRequired? = e as? AnswerError, let model { self.showProForSummary(model) }
-                    else { model?.summary = self.message(for: e) }
+                case .failure(let e): model?.summary = self.message(for: e)
                 }
             })
         }
@@ -392,15 +413,6 @@ final class InvocationCoordinator {
             } else {
                 model.saveState = .failed(store.errorText ?? L("Не удалось сохранить."))
             }
-        }
-    }
-
-    private func showProForSummary(_ model: LinkPreviewModel) {
-        model.summarizing = false
-        model.summary = CloudUpsell.summary
-        if !model.buttons.contains(where: { $0.title == L("Подробнее о Pro") }) {
-            model.buttons += upsellButtons(.pro)
-            model.objectWillChange.send()
         }
     }
 
@@ -494,11 +506,10 @@ final class InvocationCoordinator {
         })
     }
 
-    /// Лимит Force Click Cloud: гостю — войти, с аккаунтом — Pro.
+    /// Лимит Force Click Cloud: гостю — войти, вошедшему — просто сообщение.
     static func upsell(for error: Error) -> Upsell? {
         switch error as? AnswerError {
         case .cloudDailyLimit(_, let plan)?: return plan == .guest ? .signIn : Upsell.none
-        case .cloudProRequired?: return .pro
         default: return nil
         }
     }
@@ -509,8 +520,6 @@ final class InvocationCoordinator {
             return CloudLoginProvider.allCases.map { p in
                 SmartButton(title: p.name, systemImage: "person.crop.circle") { [weak self] in self?.handle(.signIn(p)) }
             }
-        case .pro:
-            return [SmartButton(title: L("Подробнее о Pro"), systemImage: "star.circle") { [weak self] in self?.handle(.openPro) }]
         case .none:
             return []
         }
@@ -547,9 +556,6 @@ final class InvocationCoordinator {
         case .signIn(let p):
             card.close()
             CloudAccount.shared.signIn(p)
-        case .openPro:
-            card.close()
-            CloudAccount.shared.openPro()
         case .save(let folderId):
             saveCurrent(folderId: folderId)
         case .saveToNewFolder:

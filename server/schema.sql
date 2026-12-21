@@ -39,32 +39,6 @@ CREATE TABLE IF NOT EXISTS oauth_states (
   expires_at INTEGER NOT NULL
 );
 
--- Оплата Pro через Робокассу. InvId — номер платежа в Робокассе.
-CREATE TABLE IF NOT EXISTS payments (
-  inv_id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id TEXT NOT NULL,
-  plan TEXT NOT NULL,
-  amount TEXT NOT NULL,
-  recurring INTEGER NOT NULL DEFAULT 0,
-  parent_inv_id INTEGER,
-  status TEXT NOT NULL DEFAULT 'pending',
-  test INTEGER NOT NULL DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  paid_at INTEGER
-);
-CREATE INDEX IF NOT EXISTS payments_user ON payments (user_id);
-
--- Автопродление (только карты российских банков). Списание — по расписанию Worker.
-CREATE TABLE IF NOT EXISTS subscriptions (
-  user_id TEXT PRIMARY KEY,
-  plan TEXT NOT NULL,
-  parent_inv_id INTEGER NOT NULL,
-  next_charge_at INTEGER NOT NULL,
-  failures INTEGER NOT NULL DEFAULT 0,
-  active INTEGER NOT NULL DEFAULT 1,
-  updated_at INTEGER NOT NULL
-);
-
 -- Сохранённые слова (закладки) вошедших пользователей. folder_id NULL — папка «Сохранённое».
 CREATE TABLE IF NOT EXISTS folders (
   id TEXT PRIMARY KEY,

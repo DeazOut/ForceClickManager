@@ -6,7 +6,6 @@ enum CardAction {
     case task(AnswerTask)
     case copy, google, retry, useSelection, openAccessibility, openSettings, close
     case signIn(CloudLoginProvider)
-    case openPro
     /// Сохранить слово в закладки: nil — папка «Сохранённое».
     case save(folderId: String?)
     case saveToNewFolder
@@ -15,8 +14,7 @@ enum CardAction {
 /// Что предложить, когда лимит Force Click Cloud кончился.
 enum Upsell: Equatable {
     case signIn   // гостю — войти
-    case pro      // с аккаунтом — Pro
-    case none     // предел Pro — просто сообщение
+    case none     // вошедшему — просто сообщение (защитный предел)
 }
 
 final class CardModel: ObservableObject {
@@ -223,7 +221,7 @@ struct SaveWordButton: View {
     }
 }
 
-/// Кнопки «Войти через …» или «Подробнее о Pro» — в карточке ответа и в умных карточках.
+/// Кнопки «Войти через …» — в карточке ответа и в умных карточках.
 struct UpsellButtons: View {
     let kind: Upsell
     let action: (CardAction) -> Void
@@ -235,8 +233,6 @@ struct UpsellButtons: View {
                 ForEach(CloudLoginProvider.allCases) { p in
                     Button(p.buttonTitle) { action(.signIn(p)) }
                 }
-            case .pro:
-                Button(L("Подробнее о Pro")) { action(.openPro) }
             case .none:
                 EmptyView()
             }

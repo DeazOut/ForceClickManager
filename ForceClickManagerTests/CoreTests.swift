@@ -231,6 +231,16 @@ final class PromptAndPlacementTests: XCTestCase {
         XCTAssertTrue(PromptBuilder.messages(task: .translate, text: "bank", context: "I sat on the river bank.", language: "русский")[1].content.contains("<context>"))
     }
 
+    func testLongSelectionIsTranslatedWholeAndNotCutShort() {
+        let long = String(repeating: "word ", count: 600) // 3 000 символов
+        let m = PromptBuilder.messages(task: .translate, text: long, context: nil, language: "русский")
+        XCTAssertTrue(m[1].content.contains("whole fragment"))
+        XCTAssertTrue(m[1].content.contains(long.trimmingCharacters(in: .whitespaces)))
+        XCTAssertFalse(PromptBuilder.messages(task: .translate, text: "bank", context: nil, language: "русский")[1].content.contains("whole fragment"))
+        XCTAssertEqual(PromptBuilder.maxTokens(task: .translate, text: long), 900)
+        XCTAssertEqual(PromptBuilder.maxTokens(task: .auto, text: "bank"), 400)
+    }
+
     func testThinkBlocksRemoved() {
         XCTAssertEqual(PromptBuilder.cleanAnswer("<think>hmm</think>\nКошка."), "Кошка.")
     }

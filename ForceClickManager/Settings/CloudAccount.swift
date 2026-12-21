@@ -1,21 +1,17 @@
 import Foundation
 import AppKit
 
-/// Тариф Force Click Cloud. Лимиты должны совпадать с server/src/plans.js.
+/// Тариф Force Click Cloud. Лимиты должны совпадать с server/src/plans.js. Все функции бесплатны.
 enum CloudPlan: String, Codable {
-    case guest, free, pro, owner
+    case guest, free, owner
 
     var title: String {
         switch self {
         case .guest: return L("Гость")
         case .free: return L("Бесплатный")
-        case .pro: return "Pro"
         case .owner: return L("Владелец")
         }
     }
-
-    /// Пересказ страниц через Cloud и снятые лимиты.
-    var isPro: Bool { self == .pro || self == .owner }
 
     struct Limits: Equatable {
         var ai: Int
@@ -26,7 +22,7 @@ enum CloudPlan: String, Codable {
     var defaultLimits: Limits {
         switch self {
         case .guest: return Limits(ai: 100, currency: CloudPlan.unlimited)
-        case .free, .pro: return Limits(ai: CloudPlan.fairUse, currency: CloudPlan.unlimited)
+        case .free: return Limits(ai: CloudPlan.fairUse, currency: CloudPlan.unlimited)
         case .owner: return Limits(ai: CloudPlan.unlimited, currency: CloudPlan.unlimited)
         }
     }
@@ -45,14 +41,14 @@ enum CloudLoginProvider: String, CaseIterable, Identifiable {
     var name: String { self == .google ? "Google" : L("Яндекс") }
 }
 
-/// Тексты подсказок «войдите» / «Pro» — общие для карточки и настроек.
+/// Тексты подсказок «войдите» — общие для карточки и настроек.
 enum CloudUpsell {
     /// Лимит ответов кончился.
     static func answers(limit: Int, plan: CloudPlan) -> String {
         switch plan {
         case .guest:
             return LF("%@ ответов на сегодня закончились. Войдите — с аккаунтом ответы без лимита.", limit)
-        case .free, .pro, .owner:
+        case .free, .owner:
             return LF("Дневной предел ответов (%@) исчерпан. Завтра он обновится.", limit)
         }
     }
@@ -63,11 +59,9 @@ enum CloudUpsell {
         case .guest:
             return LF("Пересчёт валют: %@ в день без входа. Войдите — будет %@.", limit, CloudPlan.limitText(CloudPlan.free.defaultLimits.currency))
         default:
-            return LF("Пересчёт валют: %@ в день. С Pro — без лимита.", limit)
+            return LF("Дневной предел пересчёта валют (%@) исчерпан. Завтра он обновится.", limit)
         }
     }
-
-    static var summary: String { L("Пересказ страниц — в Force Click Pro.") }
 }
 
 /// Запросы к Force Click Cloud: адрес, номер установки и токен входа.
@@ -208,16 +202,11 @@ final class CloudAccount: ObservableObject {
     @Published private(set) var signedIn = CloudSession.token != nil
     @Published private(set) var email: String?
     @Published private(set) var name: String?
-    @Published private(set) var proUntil: Date?
     @Published private(set) var limits = CloudPlan.guest.defaultLimits
     @Published private(set) var used = CloudPlan.Limits(ai: 0, currency: 0)
     @Published private(set) var providers: Set<CloudLoginProvider> = Set(CloudLoginProvider.allCases)
-    @Published private(set) var prices = (monthly: "149 ₽", yearly: "1 190 ₽")
-    /// Оплата Pro подключена на сервере.
-    @Published private(set) var paymentsAvailable = false
-    /// Дата следующего автосписания, если автопродление включено.
-    @Published private(set) var nextCharge: Date?
-    @Published private(set) var proPageURL = URL(string: CloudAPI.base + "/pro")!
+    /// Страница «Поддержать проект» (донаты); адрес донатов меняется на сервере без нового выпуска приложения.
+    @Published private(set) var supportURL = URL(string: CloudAPI.base + "/support")!
     @Published private(set) var cabinetURL = URL(string: CloudAPI.base + "/account")!
     @Published private(set) var waitingForBrowser = false
     @Published private(set) var reachable = true
@@ -280,7 +269,6 @@ final class CloudAccount: ObservableObject {
         signedIn = false
         email = nil
         name = nil
-        proUntil = nil
         plan = .guest
         limits = CloudPlan.guest.defaultLimits
         await refresh()
@@ -307,7 +295,6 @@ final class CloudAccount: ObservableObject {
         signedIn = isSignedIn
         email = obj["email"] as? String
         name = obj["name"] as? String
-        if let s = obj["proUntil"] as? String { proUntil = ISO8601DateFormatter.withFractions.date(from: s) ?? ISO8601DateFormatter().date(from: s) } else { proUntil = nil }
         let l = obj["limits"] as? [String: Any] ?? [:]
         limits = CloudPlan.Limits(ai: l["ai"] as? Int ?? p.defaultLimits.ai, currency: l["currency"] as? Int ?? p.defaultLimits.currency)
         let u = obj["used"] as? [String: Any] ?? [:]
@@ -315,16 +302,7 @@ final class CloudAccount: ObservableObject {
         if let pr = obj["providers"] as? [String: Bool] {
             providers = Set(CloudLoginProvider.allCases.filter { pr[$0.rawValue] == true })
         }
-        if let pr = obj["prices"] as? [String: Any] {
-            if let m = pr["monthly"] as? String, let y = pr["yearly"] as? String { prices = (m, y) }
-            paymentsAvailable = pr["available"] as? Bool ?? false
-        }
-        if let sub = obj["subscription"] as? [String: Any], let s = sub["nextChargeAt"] as? String {
-            nextCharge = ISO8601DateFormatter.withFractions.date(from: s) ?? ISO8601DateFormatter().date(from: s)
-        } else {
-            nextCharge = nil
-        }
-        if let s = obj["proPage"] as? String, let url = URL(string: s), url.scheme == "https" { proPageURL = url }
+        if let s = obj["support"] as? String, let url = URL(string: s), url.scheme == "https" { supportURL = url }
         if let s = obj["cabinet"] as? String, let url = URL(string: s), url.scheme == "https" { cabinetURL = url }
     }
 
@@ -336,8 +314,8 @@ final class CloudAccount: ObservableObject {
 
     func openCabinet() { openSite(next: "account", fallback: cabinetURL) }
 
-    /// Страница Force Click Pro с оплатой.
-    func openPro() { openSite(next: "pro", fallback: proPageURL) }
+    /// Страница «Поддержать проект»: вход для неё не нужен.
+    func openSupport() { NSWorkspace.shared.open(supportURL) }
 
     /// Вошедшего пользователя сайт узнаёт по одноразовой ссылке — входить второй раз в браузере не нужно.
     private func openSite(next: String, fallback: URL) {

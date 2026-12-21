@@ -24,7 +24,6 @@ enum AnswerError: LocalizedError, Equatable {
     case dictionaryTooLong
     case dictionaryNotFound
     case cloudDailyLimit(Int, CloudPlan)
-    case cloudProRequired
     case cloudTooFast
     case cloudServiceLimit
     case cloudUnreachable
@@ -61,8 +60,6 @@ enum AnswerError: LocalizedError, Equatable {
             return L("Слова нет во включённых словарях macOS. Включите нужные словари в приложении «Словарь» или выберите нейросеть.")
         case .cloudDailyLimit(let n, let plan):
             return CloudUpsell.answers(limit: n, plan: plan)
-        case .cloudProRequired:
-            return CloudUpsell.summary
         case .cloudUnreachable:
             return CloudAPI.unreachableText
         case .cloudTooFast:
@@ -74,7 +71,7 @@ enum AnswerError: LocalizedError, Equatable {
 
     var canRetry: Bool {
         switch self {
-        case .dictionaryTooLong, .dictionaryNotFound, .missingKey, .noConsent, .ollamaModelNotChosen, .badURL, .cloudDailyLimit, .cloudProRequired: return false
+        case .dictionaryTooLong, .dictionaryNotFound, .missingKey, .noConsent, .ollamaModelNotChosen, .badURL, .cloudDailyLimit: return false
         default: return true
         }
     }
@@ -130,7 +127,7 @@ struct CloudClient: AnswerProvider {
     func answer(task: AnswerTask, text: String, context: String?, language: String) async throws -> String {
         let body: [String: Any] = [
             "task": task.rawValue,
-            "text": String(text.prefix(task == .summary ? 3500 : 500)),
+            "text": String(text.prefix(PromptBuilder.maxTextLength)),
             "context": String((context ?? "").prefix(800)),
             "language": language,
         ]
@@ -146,8 +143,6 @@ struct CloudClient: AnswerProvider {
             let remaining = obj["remaining"] as? Int, limit = obj["limit"] as? Int
             await MainActor.run { CloudAccount.shared.noteAnswer(plan: plan, remaining: remaining, limit: limit) }
             return a
-        case 403 where (obj["error"] as? String) == "pro_required":
-            throw AnswerError.cloudProRequired
         case 429:
             switch obj["error"] as? String {
             case "too_fast": throw AnswerError.cloudTooFast
@@ -186,7 +181,9 @@ struct OpenAICompatibleClient: AnswerProvider {
 
     func answer(task: AnswerTask, text: String, context: String?, language: String) async throws -> String {
         let messages = PromptBuilder.messages(task: task, text: text, context: context, language: language)
-        return try await complete(messages: messages)
+        var client = self
+        client.maxTokens = max(maxTokens, PromptBuilder.maxTokens(task: task, text: text))
+        return try await client.complete(messages: messages)
     }
 
     func complete(messages: [ChatMessage]) async throws -> String {

@@ -34,6 +34,8 @@ struct ActivationSettingsTab: View {
                 }
                 Text(L("Работает всегда — с любым способом вызова и на Mac без Force Touch."))
                     .font(.callout).foregroundStyle(.secondary)
+                Text(L("Если в приложении выделен текст, ответ будет по выделенному — удобно в Claude, Slack и других программах, где в меню правой кнопки нет «Служб». Для остальных: правый клик по выделению → «Спросить Force Click Manager»."))
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if HotkeyManager.shared.lastRegistrationFailed {
                     StatusRow(ok: false, text: L("Это сочетание уже занято другой программой — выберите другое."))
                 }
@@ -220,7 +222,7 @@ struct AccountSettingsTab: View {
                     PlanBadge(plan: account.plan)
                 }
                 if !account.signedIn {
-                    Text(LF("Без входа — %@ ответов нейросети в день, с аккаунтом — без лимита. Пересчёт валют всегда без лимита. Pro добавляет «Кратко» — пересказ страниц по ссылке.", CloudPlan.guest.defaultLimits.ai))
+                    Text(LF("Все функции бесплатны. Без входа — %@ ответов нейросети в день, с аккаунтом — без лимита и закладки. Пересчёт валют всегда без лимита.", CloudPlan.guest.defaultLimits.ai))
                         .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     HStack {
                         ForEach(CloudLoginProvider.allCases) { p in
@@ -248,27 +250,14 @@ struct AccountSettingsTab: View {
             Section(L("Сегодня")) {
                 LabeledContent(L("Ответы нейросети"), value: "\(account.used.ai) / \(CloudPlan.limitText(account.limits.ai))")
                 LabeledContent(L("Пересчёт валют"), value: "\(account.used.currency) / \(CloudPlan.limitText(account.limits.currency))")
-                LabeledContent(L("Пересказ страниц"), value: account.plan.isPro ? L("включено") : L("только в Pro"))
+                LabeledContent(L("Пересказ страниц"), value: L("включено"))
                 Text(L("Лимиты действуют только для Force Click Cloud. Свой источник ответов (Ollama, свой ключ) не ограничен."))
                     .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            if account.plan != .owner {
-                Section("Force Click Pro") {
-                    if account.plan == .pro, let d = account.proUntil {
-                        Text(LF("Pro действует до %@", Self.dateText(d))).bold()
-                    }
-                    if let d = account.nextCharge {
-                        Text(LF("Автопродление включено, следующее списание — %@.", Self.dateText(d))).foregroundStyle(.secondary)
-                    }
-                    Text(LF("«Кратко» — пересказ страницы по ссылке в 3–4 предложениях — и новые функции Pro. %@ в месяц или %@ в год.", account.prices.monthly, account.prices.yearly))
-                        .fixedSize(horizontal: false, vertical: true)
-                    if account.paymentsAvailable {
-                        Button(account.plan == .pro ? L("Продлить Pro…") : L("Оформить Pro…")) { account.openPro() }
-                            .buttonStyle(.borderedProminent)
-                    } else {
-                        Button(L("Оплата скоро")) {}.disabled(true)
-                    }
-                }
+            Section(L("Поддержать проект")) {
+                Text(L("Force Click Manager бесплатный, все функции доступны всем. Если приложение вам помогает, можно угостить автора чашкой кофе — это помогает оплачивать сервер и делать новые функции."))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button(L("☕ Поддержать проект…")) { account.openSupport() }
             }
             Section {
                 HStack {
@@ -283,21 +272,13 @@ struct AccountSettingsTab: View {
                     }
                 }
                 if CloudAPI.showsRussiaVPNHint {
-                    Text(L("В России сайт Force Click Cloud (вход, личный кабинет и оплата) открывается только через VPN."))
+                    Text(L("В России сайт Force Click Cloud (вход и личный кабинет) открывается только через VPN."))
                         .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
         }
         .formStyle(.grouped)
         .task { await account.refresh() }
-    }
-
-    static func dateText(_ d: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Loc.locale
-        f.dateStyle = .long
-        f.timeStyle = .none
-        return f.string(from: d)
     }
 }
 
@@ -307,8 +288,8 @@ struct PlanBadge: View {
         Text(plan.title)
             .font(.caption.bold())
             .padding(.horizontal, 8).padding(.vertical, 2)
-            .background(Capsule().fill(plan.isPro ? Color.yellow : Color.secondary.opacity(0.2)))
-            .foregroundStyle(plan.isPro ? Color.black : Color.primary)
+            .background(Capsule().fill(plan == .owner ? Color.yellow : Color.secondary.opacity(0.2)))
+            .foregroundStyle(plan == .owner ? Color.black : Color.primary)
     }
 }
 

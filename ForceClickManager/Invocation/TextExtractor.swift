@@ -71,7 +71,7 @@ enum ExtractionOutcome {
 /// Не делает снимков экрана и не трогает буфер обмена. Читает только небольшое окно текста вокруг указателя.
 final class TextExtractor {
     static let windowRadius = 300
-    static let maxSelection = 2000
+    static let maxSelection = PromptBuilder.maxTextLength
 
     private let systemWide = AXUIElementCreateSystemWide()
 
@@ -97,6 +97,39 @@ final class TextExtractor {
         enableAccessibility(for: app)
         usleep(300_000)
         return extractOnce(atAX: point, excluded: excluded)
+    }
+
+    /// Выделенный текст в активном приложении — где бы ни был указатель (для сочетания клавиш).
+    /// Работает и там, где своё контекстное меню без «Служб»: Claude, Slack, VS Code и другие приложения на Electron.
+    func focusedSelection(excluded: Set<String>) -> ExtractedText? {
+        guard AXIsProcessTrusted(), let front = NSWorkspace.shared.frontmostApplication else { return nil }
+        let pid = front.processIdentifier
+        guard pid != getpid() else { return nil }
+        let app = AppInfo(pid: pid)
+        if let b = app.bundleID, excluded.contains(b) { return nil }
+        if let t = selectionOfFocused(pid: pid, app: app) { return t }
+        guard !accessibilityEnabledPids.contains(pid) else { return nil }
+        enableAccessibility(for: app)
+        usleep(300_000)
+        return selectionOfFocused(pid: pid, app: app)
+    }
+
+    private func selectionOfFocused(pid: pid_t, app: AppInfo) -> ExtractedText? {
+        let appEl = AXUIElementCreateApplication(pid)
+        guard let ref = attr(appEl, "AXFocusedUIElement"), CFGetTypeID(ref) == AXUIElementGetTypeID() else { return nil }
+        let focused = ref as! AXUIElement
+        if isSecure(focused) { return nil }
+        var text = attr(focused, "AXSelectedText") as? String
+        if (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Веб-содержимое (Safari, Chrome, Electron): выделение — диапазон текстовых маркеров в веб-области.
+            let host = webArea(from: focused) ?? focused
+            if let range = attr(host, "AXSelectedTextMarkerRange") {
+                text = param(host, "AXStringForTextMarkerRange", range) as? String
+            }
+        }
+        guard var t = text?.trimmingCharacters(in: .whitespacesAndNewlines), !t.isEmpty else { return nil }
+        if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }
+        return ExtractedText(text: t, kind: .selection, anchorAX: nil, sentence: nil, app: app, method: "AXSelectedText (focused)")
     }
 
     private func enableAccessibility(for app: AppInfo) {
@@ -287,15 +320,20 @@ final class TextExtractor {
         if let selRange = attr(host, "AXSelectedTextMarkerRange"),
            let selText = param(host, "AXStringForTextMarkerRange", selRange) as? String,
            !selText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            var inside = false
+            var byMarkers: Bool?
             if let sStart = param(host, "AXStartTextMarkerForTextMarkerRange", selRange),
                let sEnd = param(host, "AXEndTextMarkerForTextMarkerRange", selRange),
                let a = length(host, sStart, marker), let b = length(host, marker, sEnd) {
-                inside = SelectionPolicy.pointIsBetween(startToPoint: a, pointToEnd: b, startToEnd: (selText as NSString).length)
-            } else if let r = rect(param(host, "AXBoundsForTextMarkerRange", selRange)) {
-                // Chromium не умеет брать начало и конец диапазона — проверяем по прямоугольнику выделения.
-                inside = r.insetBy(dx: -2, dy: -2).contains(point)
+                byMarkers = SelectionPolicy.pointIsBetween(startToPoint: a, pointToEnd: b, startToEnd: (selText as NSString).length)
             }
+            // Chromium и Electron (Claude, Slack…) не всегда умеют брать начало и конец диапазона или считают длину неверно —
+            // тогда проверяем по прямоугольнику выделения.
+            var byRect: Bool?
+            if byMarkers != true, let r = rect(param(host, "AXBoundsForTextMarkerRange", selRange)), !r.isEmpty {
+                byRect = r.insetBy(dx: -2, dy: -2).contains(point)
+            }
+            let inside = byMarkers == true || byRect == true
+            QAReport.write("selection: length=\((selText as NSString).length) markers=\(byMarkers.map { "\($0)" } ?? "-") rect=\(byRect.map { "\($0)" } ?? "-")")
             if inside {
                 var t = selText.trimmingCharacters(in: .whitespacesAndNewlines)
                 if t.count > Self.maxSelection { t = String(t.prefix(Self.maxSelection)) }

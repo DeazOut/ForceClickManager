@@ -30,11 +30,10 @@ export function ownerEmails(env) {
     .split(/[,;\s]+/).map((s) => s.trim().toLowerCase()).filter(Boolean);
 }
 
-/** guest | free | pro | owner */
-export function planOf(user, env, now = Date.now()) {
+/** guest | free | owner. Столбец pro_until остался от Pro и больше ничего не меняет. */
+export function planOf(user, env) {
   if (!user) return "guest";
   if (user.email && ownerEmails(env).includes(String(user.email).toLowerCase())) return "owner";
-  if (Number(user.pro_until) > now) return "pro";
   return "free";
 }
 
@@ -64,8 +63,6 @@ export async function findUsersByEmail(db, email) {
 }
 
 export async function deleteUser(db, userId) {
-  // Платежи остаются (без личных данных) — это учёт доходов; автопродление отключается.
-  await db.prepare("DELETE FROM subscriptions WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM saved_words WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM folders WHERE user_id = ?").bind(userId).run();
   await db.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId).run();
@@ -73,26 +70,12 @@ export async function deleteUser(db, userId) {
   await db.prepare("DELETE FROM users WHERE id = ?").bind(userId).run();
 }
 
-/** Продлевает Pro на months месяцев от текущего срока (или от now, если Pro уже кончился). months ≤ 0 — снять Pro. */
-export async function grantPro(db, userId, months, now = Date.now()) {
-  const user = await getUser(db, userId);
-  if (!user) return null;
-  let until = 0;
-  if (months > 0) {
-    const start = new Date(Math.max(Number(user.pro_until) || 0, now));
-    start.setUTCMonth(start.getUTCMonth() + months);
-    until = start.getTime();
-  }
-  await db.prepare("UPDATE users SET pro_until = ? WHERE id = ?").bind(until, userId).run();
-  return { ...user, pro_until: until };
-}
-
 export async function stats(db, now = Date.now()) {
   const dayStart = Math.floor(now / DAY) * DAY;
   const row = await db.prepare(
-    "SELECT COUNT(*) AS users, SUM(CASE WHEN pro_until > ? THEN 1 ELSE 0 END) AS pro, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new_today, SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS active_today FROM users"
-  ).bind(now, dayStart, dayStart).first();
-  return { users: row.users || 0, pro: row.pro || 0, newToday: row.new_today || 0, activeToday: row.active_today || 0 };
+    "SELECT COUNT(*) AS users, SUM(CASE WHEN created_at >= ? THEN 1 ELSE 0 END) AS new_today, SUM(CASE WHEN last_seen >= ? THEN 1 ELSE 0 END) AS active_today FROM users"
+  ).bind(dayStart, dayStart).first();
+  return { users: row.users || 0, newToday: row.new_today || 0, activeToday: row.active_today || 0 };
 }
 
 // MARK: - Сессии

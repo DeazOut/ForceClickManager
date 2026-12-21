@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import worker, { handleAnswer } from "../src/index.js";
-import { buildMessages, validate, cleanAnswer, sanitize } from "../src/prompt.js";
+import { buildMessages, validate, cleanAnswer, sanitize, maxTokensFor } from "../src/prompt.js";
 
 import { makeEnv, req } from "./helpers.mjs";
 
@@ -73,8 +73,7 @@ test("rejects bad requests", async () => {
   const { env, calls } = makeEnv({ ai: ok });
   assert.equal((await worker.fetch(req({ text: "w" }, { "x-fcm-device": "short" }), env)).status, 400);
   assert.equal((await worker.fetch(req({ text: "" }), env)).status, 400);
-  assert.equal((await worker.fetch(req({ text: "x".repeat(501) }), env)).status, 400);
-  assert.equal((await worker.fetch(req({ task: "summary", text: "x".repeat(3000) }), env)).status, 403);
+  assert.equal((await worker.fetch(req({ text: "x".repeat(3501) }), env)).status, 400);
   assert.equal((await worker.fetch(new Request("https://x/v1/answer", { method: "GET" }), env)).status, 404);
   assert.equal(calls.length, 0);
 });
@@ -87,6 +86,21 @@ test("prompt keeps quotes inert and language sane", () => {
   assert.equal(validate({ text: "a", task: "hack" }).value.task, "auto");
   assert.equal(cleanAnswer("reasoning...</think>\nAnswer"), "Answer");
   assert.equal(sanitize("<context>x</context>"), "[tag]x[tag]");
+});
+
+test("long selections: up to 3500 characters, full translation, more tokens", async () => {
+  assert.equal(validate({ text: "a ".repeat(1500) }).ok, true);
+  assert.equal(validate({ text: "a".repeat(3501) }).error, "text_too_long");
+  const long = "word ".repeat(200);
+  assert.match(buildMessages({ task: "translate", text: long, context: "", language: "Русский" })[1].content, /whole fragment/);
+  assert.doesNotMatch(buildMessages({ task: "translate", text: "word", context: "", language: "Русский" })[1].content, /whole fragment/);
+  assert.equal(maxTokensFor("translate", long), 700);
+  assert.equal(maxTokensFor("auto", long), 400);
+  assert.equal(maxTokensFor("auto", "word"), 220);
+  assert.equal(maxTokensFor("summary", "word"), 320);
+  const { env, calls } = makeEnv({ ai: ok });
+  assert.equal((await worker.fetch(req({ text: long }), env)).status, 200);
+  assert.equal(calls.length, 1);
 });
 
 test("hedges: a slow first model is overtaken by the next one", async () => {

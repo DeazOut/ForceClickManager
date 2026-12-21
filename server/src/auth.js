@@ -61,7 +61,7 @@ export async function startAuth(request, env, provider, now = Date.now()) {
   const challenge = q.get("challenge") || "";
   if (fromApp && !CHALLENGE_RE.test(challenge)) return { error: "bad_request" };
   const p = PROVIDERS[provider];
-  const origin = fromApp ? "app" : q.get("next") === "pro" ? "web-pro" : "web";
+  const origin = fromApp ? "app" : "web";
   const state = await saveState(env.DB, { provider, origin, challenge: fromApp ? challenge : null }, now);
   const url = new URL(p.authorize);
   url.searchParams.set("response_type", "code");
@@ -75,7 +75,7 @@ export async function startAuth(request, env, provider, now = Date.now()) {
 /**
  * Возврат от провайдера. Результат:
  *   { kind: "app", code }   — показать страницу «вернитесь в приложение» со ссылкой forceclickmanager://auth?code=…
- *   { kind: "web", token, next } — поставить cookie и открыть кабинет (/account) или страницу Pro (/pro)
+ *   { kind: "web", token, next } — поставить cookie и открыть кабинет (/account)
  *   { error }               — denied | expired | failed | not_configured
  */
 export async function finishAuth(request, env, provider, now = Date.now()) {
@@ -109,5 +109,5 @@ export async function finishAuth(request, env, provider, now = Date.now()) {
   }
   const user = await upsertUser(env.DB, { provider, ...profile }, now);
   if (st.origin === "app") return { kind: "app", code: await createAuthCode(env.DB, user.id, st.challenge, now), user };
-  return { kind: "web", token: await createSession(env.DB, user.id, "web", now), user, next: st.origin === "web-pro" ? "/pro" : "/account" };
+  return { kind: "web", token: await createSession(env.DB, user.id, "web", now), user, next: "/account" };
 }
